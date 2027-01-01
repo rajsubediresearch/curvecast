@@ -1,0 +1,64 @@
+# CurveCast
+
+Fit, compare and combine forecasts for any time series: cases, deaths, admissions, sales, visits. CurveCast is an app that
+runs in your browser and an R package that does the same work from code. It is built for students and researchers.
+
+**Open the app:** https://rajsubediresearch.github.io/curvecast/
+
+There is nothing to install, and the data stay on your computer. Version 0.1.0, still being built and tested.
+
+## Models
+
+| Group | Models |
+| --- | --- |
+| Statistical | Baseline, ARIMA, ETS, GLM, GAM (Prophet when run locally with the prophet package) |
+| Growth curves | GGM, logistic, Richards, Gompertz, generalized logistic, generalized Richards |
+| Combined | Ensemble of the chosen models (median or mean of their quantiles) |
+
+Every model gives a full forecast with 50% and 95% intervals, a plain-language summary and R code that reproduces it. The
+Evaluate page re-forecasts from many past dates and scores each model (WIS, error, coverage) against the baseline.
+
+Planned: more ways to compare and combine models, growth curves with several waves, and machine-learning models.
+Mechanistic models such as SIR are left out on purpose.
+
+## Use it from R
+
+```r
+install.packages("remotes")
+remotes::install_github("rajsubediresearch/curvecast")     # needs a C compiler
+library(curvecast)
+
+run_app()
+
+y <- c(3, 5, 9, 14, 30, 41, 66, 90, 102, 131, 120, 118, 84, 70)
+f <- run_models(c("Baseline", "Gompertz", "GLM", "Ensemble"), y, h = 4, freq = "week")
+round(f$Gompertz$q[, c(2, 12, 22)])                         # 2.5%, 50% and 97.5%
+```
+
+## Files
+
+```
+R/models.R       statistical models and ensemble        R/score.R    WIS, coverage, rolling evaluation
+R/growth.R       growth curves as forecast models       R/plots.R    plots
+R/growth_fit.R   fitting them (calls src/, in C)        R/explain.R  summaries and R code
+inst/app/        the app, its guide and example data    tests/       Rscript tests/tests.R
+tools/browser.R  prepares the browser version           data-raw/    rebuilds the example data
+```
+
+On each push to `main`, a GitHub Action runs the tests, compiles the C engine for the web and publishes the app.
+
+## Credits
+
+The growth curves follow the GrowthPredict toolbox of Gerardo Chowell and colleagues, through
+[growthpredict-r](https://github.com/rajsubediresearch/growthpredict-r). If you use them, please also cite:
+
+> Chowell G, Bleichrodt A, Dahal S, et al. GrowthPredict: a toolbox and tutorial-based primer for fitting and forecasting
+> growth trajectories using phenomenological growth models. *Scientific Reports* 2024;14:1630.
+> doi:[10.1038/s41598-024-51852-8](https://doi.org/10.1038/s41598-024-51852-8)
+
+The statistical models and the app come from [StatFitForecast](https://github.com/rajsubediresearch/StatFitForecast).
+The Guide page lists the sources and terms of the example data.
+
+## Author and license
+
+Raj Kumar Subedi. GPL-3.0.

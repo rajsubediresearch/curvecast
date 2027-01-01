@@ -1,0 +1,48 @@
+\name{curvecast}
+\alias{curvecast}\alias{run_app}\alias{read_series}\alias{default_options}\alias{fit_model}\alias{run_models}\alias{rolling}
+\alias{to_long}\alias{score_long}\alias{common_tasks}\alias{summarise_scores}\alias{plot_forecast}\alias{MODELS}
+\title{Forecast any time series with many models}
+\description{\code{run_app()} opens the app. The other functions do the same work from R.}
+\usage{
+run_app(...)
+read_series(file = NULL, text = NULL)
+default_options()
+fit_model(model, y, h, freq, o = default_options(), time = NULL)
+run_models(models, y, h, freq, o = default_options(), time = NULL)
+rolling(time, y, freq, models, window, h, n_origins = 12, every = 1, o = default_options(),
+  series = "Series", last = length(y), progress = function(i, n) NULL)
+to_long(fits, series, origin, freq)
+score_long(fc, time, y, log_scale = FALSE)
+common_tasks(s)
+summarise_scores(s, by = NULL)
+plot_forecast(fits, time, y, origin, window, h, freq, name, log = FALSE, narrow = FALSE)
+MODELS
+}
+\arguments{
+\item{...}{Passed to \code{shiny::runApp}.}
+\item{file, text}{A delimited file, or its text: dates, years or steps in the first column, then one column per series.}
+\item{model, models}{Names from \code{MODELS}.}
+\item{y}{Values, oldest first.}
+\item{h}{Steps ahead.}
+\item{freq}{"day", "week", "month", "quarter", "year" or "index".}
+\item{o}{Options, a changed copy of \code{default_options()}.}
+\item{time}{Dates or numbers belonging to \code{y}.}
+\item{window}{Number of points to fit.}
+\item{n_origins, every, last}{Number of past dates to forecast from, their spacing, and the last usable row.}
+\item{series, name}{Name of the series.}
+\item{progress}{Called after each date with its number and the total.}
+\item{fits}{Result of \code{run_models}.}
+\item{origin}{Last date used (\code{to_long}) or its row (\code{plot_forecast}).}
+\item{fc}{Forecasts from \code{to_long} or \code{rolling()$forecasts}.}
+\item{log_scale, log}{Score or plot on the log scale.}
+\item{s}{Scores from \code{score_long}.}
+\item{by}{Extra column to summarise by, such as "horizon".}
+\item{narrow}{One panel per row.}
+}
+\value{\code{fit_model} returns a list with \code{q}, a matrix of 23 predictive quantiles (columns) for each step ahead (rows), the fitted values,
+residuals and facts about the fit, or \code{error}. \code{run_models} returns one such list per model.}
+\examples{
+y <- c(3, 5, 9, 14, 30, 41, 66, 90, 102, 131, 120, 118, 84, 70)
+f <- run_models(c("Baseline", "Gompertz", "GLM", "Ensemble"), y, h = 4, freq = "week")
+round(f$Gompertz$q[, c(2, 12, 22)])   # 2.5\%, 50\% and 97.5\%
+}

@@ -1,0 +1,9 @@
+^data-raw$
+^\.github$
+^LICENSE\.md$
+^CITATION\.cff$
+^deploy\.yml$
+^NEWS\.md$
+^site$
+^tools$
+^browser$
