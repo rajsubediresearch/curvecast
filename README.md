@@ -5,7 +5,7 @@ runs in your browser and an R package that does the same work from code. It is b
 
 **Open the app:** https://rajsubediresearch.github.io/curvecast/
 
-There is nothing to install, and the data stay on your computer. Version 0.4.0, still being built and tested.
+There is nothing to install, and the data stay on your computer. Version 0.4.1, still being built and tested.
 
 ## Models
 
@@ -23,6 +23,9 @@ whether a model really beats another.
 The intervals can be corrected from each model's own past errors (conformal prediction).
 
 Mechanistic models such as SIR are left out on purpose.
+
+On 42 real series that played no part in building the app, the default ensemble's WIS was 19% lower than that of a
+no-change baseline and 22% lower than ARIMA's, 4 weeks ahead. The Guide page says how this was tested and where it fails.
 
 ## Use it from R
 

@@ -42,11 +42,11 @@ None of these models knows about immunity, contacts or interventions. They exten
 The app says **Possible new wave** when most of the evidence has one wave still growing next to an earlier one that has passed its peak. How far to trust it:
 
 * **Simulations:** with no second wave, it raised a false alarm about 2% of the time. It noticed about half of the new waves that already made up more than three quarters of cases, and fewer of the smaller ones.
-* **Real data:** on 35 series around their busiest time, the next 4 points averaged more than 10% above recent levels after 74% of the alarms, and after 21% of the windows without one.
+* **Real data:** on 42 new series, the next 4 points averaged more than 10% above recent levels after 73% of the alarms, and after 26% of the windows without one. Among windows that were already rising it was 81% against 44%.
 
 So an alarm is worth a look, and silence proves nothing. It cannot foresee a wave that has not begun, and nobody can tell from early counts how large one will get. Its 95% intervals held only about two thirds of observations in those busy periods, like the other growth curves, so read them as too narrow. For series that rise and fall every year, use a yearly pattern instead.
 
-Its main value is in the ensemble. On the same series, adding it lowered the plain ensemble's WIS by about 6%, and the score improved in 74% of the series.
+Its main value is in the ensemble: see **How well does it work?** below.
 
 ## Models that learn from history
 
@@ -54,15 +54,33 @@ The lasso, VAR lasso and boosted trees do not use 'Points to fit'. They learn fr
 
 Two things keep them honest. The strength of the lasso penalty is chosen by learning from earlier dates and predicting later ones, never the other way round. And their intervals come from errors on dates later than those used for learning.
 
-On 34 real series (4 steps ahead, around the busiest time) adding all three lowered the plain ensemble's WIS by about 11%, and it improved in 79% of the series. In the worst one it was 30% higher. Each on its own was better than ARIMA, ETS and the single growth curves on average, but could fail badly when something happened that the past had never shown. They know nothing about how epidemics work.
+Each can fail badly when something happens that the past has never shown, or when counts are mostly small: on mpox in other countries, boosted trees were up to six times worse than the older ensemble. They know nothing about how epidemics work.
 
-Why are GLM, Gompertz and the generalized logistic model not ticked at the start? On the same series an ensemble without them did slightly better. They are still useful for learning and for single outbreaks.
+Why are GLM, Gompertz and the generalized logistic model not ticked at the start? The ensemble does better without them (WIS 6% lower on new series). They are still useful for learning and for single outbreaks.
 
 ## Correcting the intervals
 
 Most models are too sure of themselves. Tick **Correct the intervals** on the Evaluate page, and at each past date the app looks at how far earlier outcomes fell from the middle forecast, measured in interval widths, and stretches or narrows each interval to match. This is called conformal prediction. Press **Use in the forecast** to apply it to a new forecast.
 
-On the 34 series the 95% intervals of Multi-wave then held 83% of observations instead of 66%, and those of the Richards curve 80% instead of 61%. The average score hardly changed. With few past dates the correction is kept small. The usual guarantee of conformal prediction assumes that past and future errors are alike, which an epidemic does not promise, so 95% is still a goal and not a fact.
+On 42 new series the 95% intervals of Multi-wave then held 84% of observations instead of 62%, those of the Richards curve 80% instead of 54%, and those of the default ensemble 91% instead of 87%. The ensemble's score did not improve. With few past dates the correction is kept small. The usual guarantee of conformal prediction assumes that past and future errors are alike, which an epidemic does not promise, so 95% is still a goal and not a fact.
+
+## How well does it work?
+
+The models and settings were chosen on 35 series. To judge them fairly we then fixed everything and ran it once on 42 series that had played no part: influenza admissions in other US states, RSV admissions of children, notifiable infections in the US, COVID-19 cases in other countries, influenza tests around the world, pneumonia deaths, and mpox in other countries. Each was forecast 4 weeks ahead from 40 past dates, twice: around its busiest time and in a stretch picked at random.
+
+| Default ensemble against | WIS | Better in |
+| --- | --- | --- |
+| Baseline (nothing changes) | 19% lower | 96% of the runs |
+| ARIMA | 22% lower | 95% |
+| Boosted trees, the best single model | 4% lower | 59% |
+| The version 0.3.0 ensemble, without learning models | 18% lower | 93% |
+
+Averages leave out the best and worst tenth or so. Adding Multi-wave to the older ensemble lowered its WIS by 7% and helped in 78% of the runs. Two lessons for practice:
+
+* **Trust the ensemble more than any one model.** At worst it was 6% behind the baseline. Single models had much worse days.
+* **Be careful with sparse counts.** On mpox in other countries the learning models did not help the ensemble.
+
+These are still mostly respiratory infections after 2020, with weekly data, and some share years and diseases with the first 35. For your own series, run the Evaluate page.
 
 ## Reading the scores
 
@@ -82,9 +100,9 @@ A good fit to the past does not mean a good forecast. A model can follow every w
 
 Run an evaluation with the ensemble ticked, and the app also scores a **weighted ensemble**. At each past date it looks only at forecasts whose outcomes were already known, gives each model a weight proportional to 1 / WIS, and takes the weighted median. Weights start equal and move away from equal slowly, because a few dates say little. Press **Use in the forecast** to add it to the Forecast page.
 
-It uses a median because one model that goes wrong badly can ruin an average. We tried it on 35 real series (influenza, COVID-19, measles, mpox, Ebola and dengue, 4 steps ahead): compared with the plain median ensemble its WIS was 2.5% lower on average and lower in 63% of the series, but 25% higher in the worst one. Expect a small gain, not a large one.
+It uses a median because one model that goes wrong badly can ruin an average. Do not expect much from the weights. On the series used to build the app they helped a little (WIS 2.5% lower), but on 42 new series, with the default models, the weighted and the plain ensemble scored the same. Learning good weights takes more past dates than most outbreaks offer. They are worth trying when one of your models is clearly poor.
 
-The **stacked ensemble** searches for the weights whose average would have scored best. It first pulls in models that are more than twice, or less than half, the middle one. On the same series it did no better than the plain median on average.
+The **stacked ensemble** searches for the weights whose average would have scored best. It first pulls in models that are more than twice, or less than half, the middle one. On the series used to build the app it did no better than the plain median.
 
 ## How the intervals are made
 

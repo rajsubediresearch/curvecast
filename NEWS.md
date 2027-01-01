@@ -1,3 +1,8 @@
+# curvecast 0.4.1
+
+* The Guide reports a test on 42 new series, run once with all settings fixed. The default ensemble beat the baseline in 96%
+  of the runs. Learned weights gave no gain over the plain ensemble there.
+
 # curvecast 0.4.0
 
 * Three learning models that use the whole history and not only the window: lasso on a series' own lags, VAR lasso on the
