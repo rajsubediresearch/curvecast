@@ -1,6 +1,6 @@
 \name{curvecast}
 \alias{curvecast}\alias{run_app}\alias{read_series}\alias{default_options}\alias{fit_model}\alias{run_models}\alias{rolling}
-\alias{to_long}\alias{score_long}\alias{common_tasks}\alias{summarise_scores}\alias{plot_forecast}\alias{MODELS}\alias{add_learned}\alias{combine_learned}\alias{dm_test}
+\alias{to_long}\alias{score_long}\alias{common_tasks}\alias{summarise_scores}\alias{plot_forecast}\alias{MODELS}\alias{plot_waves}\alias{add_learned}\alias{combine_learned}\alias{dm_test}
 \title{Forecast any time series with many models}
 \description{\code{run_app()} opens the app. The other functions do the same work from R.}
 \usage{
@@ -19,6 +19,7 @@ add_learned(fc, time, y, which)
 combine_learned(fits, fc, time, y, origin, which)
 dm_test(s, ref = "Baseline", every = 1)
 plot_forecast(fits, time, y, origin, window, h, freq, name, log = FALSE, narrow = FALSE)
+plot_waves(f, time, y, h, freq, name)
 MODELS
 }
 \arguments{
@@ -34,6 +35,7 @@ MODELS
 \item{n_origins, every, last}{Number of past dates to forecast from, their spacing, and the last usable row.}
 \item{series, name}{Name of the series.}
 \item{progress}{Called after each date with its number and the total.}
+\item{f}{Result of \code{fit_model("Multi-wave", ...)}.}
 \item{fits}{Result of \code{run_models}.}
 \item{origin}{Last date used (\code{to_long}) or its row (\code{plot_forecast}, \code{combine_learned}).}
 \item{which}{"Weighted ensemble", "Stacked ensemble" or both (the default).}

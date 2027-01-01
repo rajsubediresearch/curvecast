@@ -1,5 +1,5 @@
 useDynLib(curvecast, .registration = TRUE, .fixes = "C_")
-export(run_app, read_series, default_options, fit_model, run_models, rolling, to_long, score_long, common_tasks, summarise_scores, add_learned, combine_learned, dm_test, plot_forecast, MODELS)
+export(run_app, read_series, default_options, fit_model, run_models, rolling, to_long, score_long, common_tasks, summarise_scores, add_learned, combine_learned, dm_test, plot_forecast, plot_waves, MODELS)
 importFrom(ggplot2, .data)
 importFrom(stats, runif, rnorm, rpois, rnbinom, setNames, dist, optimize, optim)
 importFrom(utils, modifyList)

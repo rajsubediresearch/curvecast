@@ -1,9 +1,10 @@
 Package: curvecast
 Title: Fit, Compare and Combine Forecasts for Any Time Series
-Version: 0.2.0
+Version: 0.3.0
 Authors@R: person("Raj Kumar", "Subedi", email = "rsubedi1@gsu.edu", role = c("aut", "cre"), comment = c(ORCID = "0000-0002-9173-4063"))
 Description: Fits statistical models (ARIMA, exponential smoothing, generalized linear and additive models) and growth curves
-    (generalized growth, logistic, Richards, Gompertz, generalized logistic and generalized Richards) to a time series, forecasts
+    (generalized growth, logistic, Richards, Gompertz, generalized logistic, generalized Richards
+    and sums of several overlapping waves) to a time series, forecasts
     with full uncertainty, scores them on past dates with the weighted interval score,
     combines them into ensembles whose weights can be learned from those scores, and tests whether one model really beats another.
     Includes an app that also runs in a web browser without installation.
@@ -13,4 +14,4 @@ BugReports: https://github.com/rajsubediresearch/curvecast/issues
 Encoding: UTF-8
 Depends: R (>= 4.1)
 Imports: bslib, commonmark, forecast, ggplot2, htmltools, later, MASS, mgcv, shiny
-Collate: 'data.R' 'examples.R' 'engine.R' 'growth_fit.R' 'growth.R' 'models.R' 'score.R' 'combine.R' 'explain.R' 'plots.R' 'run_app.R'
+Collate: 'data.R' 'examples.R' 'engine.R' 'growth_fit.R' 'growth.R' 'waves.R' 'models.R' 'score.R' 'combine.R' 'explain.R' 'plots.R' 'run_app.R'

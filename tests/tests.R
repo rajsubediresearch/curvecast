@@ -134,4 +134,21 @@ check("no test with too few dates", is.na(dm_test(S(11, -2))$p) && is.na(dm_test
 check("dates and years sort in time order", { s <- S(15, 0); i <- rep(seq_len(15), 2); s$origin_date <- as.character(2000 + i); a <- dm_test(s); identical(a, dm_test(s[sample(30), ])) })
 check("quantile curve of perfect forecasts is the diagonal", { k <- as.Date("2024-01-01") + 1:4000; v <- rnorm(4000); q <- data.frame(model = "A", target_end_date = rep(as.character(k), 3), output_type_id = rep(c(.1, .5, .9), each = 4000), value = rep(qnorm(c(.1, .5, .9)), each = 4000)); all(abs(quantile_curve(q, k, v)$actual - c(.1, .5, .9)) < .03) })
 
+# ---- several waves
+p <- c(log(c(500, 900)), 5, 14, log(0.6)); num <- sapply(1:5, function(i) { q <- p; q[i] <- q[i] + 1e-6; (wave_mean(q, 1:20) - wave_mean(p, 1:20)) / 1e-6 })
+check("wave derivatives are right", max(abs(num - wave_jac(p, 1:20))) < 1e-3)
+check("one wave gives the logistic curve", max(abs(wave_mean(c(log(800), 9, log(.5)), 1:20) - diff(800 * plogis(.5 * (0:20 - 9))))) < 1e-9)
+W <- function(K) wave_mean(c(log(c(2000, 3000, 2500)[1:K]), c(7, 20, 33)[1:K], log(.6)), 1:c(16, 30, 42)[K]); ob <- modifyList(o, list(B = 30)); best <- function(f) which.max(f$waves$weights)
+set.seed(4); mw <- lapply(1:3, function(K) { mu <- W(K) + 2; fit_model("Multi-wave", rnbinom(length(mu), mu = mu, size = mu / 2), 4, "week", ob) })
+check("finds 1, 2 and 3 waves when they are there", identical(vapply(mw, best, 1L), 1:3))
+check("finds where the waves are", max(abs(sort(mw[[3]]$waves$p[4:6]) - c(7, 20, 33))) < 1.5)
+check("multi-wave forecast is a proper forecast", all(sapply(mw, function(f) all(apply(f$q, 1, diff) >= 0) && all(f$q >= 0) && nchar(explain(f, "week")) > 80 && !grepl("NA|Inf", explain(f, "week")))))
+check("waves cope with gaps, zeros, and every error type", { z <- round(W(2)); z[c(4, 11)] <- NA; z[1:2] <- 0; all(sapply(c("nb", "poisson", "normal"), function(m) { f <- fit_model("Multi-wave", z, 3, "week", modifyList(ob, list(family = m))); is.null(f$error) && best(f) >= 2 })) })
+set.seed(6); fa <- replicate(60, { mu <- pmax(wave_mean(c(log(4000), 12, log(.5)), 1:24), .05); fit_waves(rnbinom(24, mu = mu, size = mu / 3), 1, "week", modifyList(ob, list(B = 1)))$waves$new >= NEW_WAVE })
+check(sprintf("no new wave, few alarms: %.0f%%", 100 * mean(fa)), mean(fa) < 0.06)
+set.seed(7); al2 <- replicate(40, { mu <- wave_mean(c(log(c(3000, 6000)), 8, 25, log(.6)), 1:24); fit_waves(rnbinom(24, mu = mu, size = mu / 2), 1, "week", modifyList(ob, list(B = 1)))$waves$new >= NEW_WAVE })
+check(sprintf("a strong new wave is noticed: %.0f%%", 100 * mean(al2)), mean(al2) > 0.8)
+check("the wave plot draws, also with gaps at the start", { f <- fit_model("Multi-wave", c(NA, NA, round(W(2))), 4, "week", ob); inherits(ggplot2::ggplot_build(plot_waves(f, as.Date("2024-01-06") + 7 * 0:31, c(NA, NA, round(W(2))), 4, "week", "x")), "ggplot_built") })
+check("R code for waves gives the same forecast", { f <- mw[[1]]; set.seed(4); mu <- W(1) + 2; yy <- rnbinom(length(mu), mu = mu, size = mu / 2); txt <- sub("round\\((.*)\\)   #.*$", "\\1", r_code(f, yy, 4, "week")); max(abs(eval(parse(text = txt), new.env()) - f$q[, c(2, 7, 12, 17, 22)])) < 1e-9 })
+
 cat("\n", n_ok, " passed, ", n_bad, " failed\n", sep = ""); if (n_bad) quit(status = 1)

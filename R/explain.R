@@ -2,7 +2,7 @@
 
 explain <- function(f, freq) {
   u <- FREQ_WORD[[freq]]; o <- f$options
-  txt <- if (!is.null(f$curve)) explain_growth(f, u) else switch(sub(" .*", "", f$model),
+  txt <- if (!is.null(f$curve)) explain_growth(f, u) else if (!is.null(f$waves)) explain_waves(f, u) else switch(sub(" .*", "", f$model),
     Baseline = paste0("Assumes nothing changes: the forecast ", if (f$cycle == 1) "is the last value" else paste0("repeats the last ", f$cycle, " values"),
                       ", and the interval comes from how much the series usually moves in ", if (f$cycle == 1) paste("one", u) else plural(f$cycle, u), ". A model that cannot beat this is not adding information."),
     ARIMA = {
@@ -65,9 +65,10 @@ r_code <- function(f, y, h, freq) {
     if (fam == "normal" && all(y >= 0, na.rm = TRUE)) "obs <- pmax(obs, 0)",
     sprintf("t(apply(obs, 1, quantile, probs = %s))", probs))
   yy <- if (fam == "normal") "y" else "round(y)"
-  if (!is.null(f$curve)) return(paste(c(head[-4], "", "library(curvecast)   # github.com/rajsubediresearch/curvecast",
+  if (!is.null(f$curve) || !is.null(f$waves)) return(paste(c(head[-4], "", "library(curvecast)   # github.com/rajsubediresearch/curvecast",
     sprintf("o <- modifyList(default_options(), list(family = \"%s\", B = %d, seed = %d))", o$family, o$B, o$seed),
-    sprintf("f <- fit_model(\"%s\", y, h, \"%s\", o)", f$model, freq), "f$curve$params   # estimates with 95% intervals",
+    sprintf("f <- fit_model(\"%s\", y, h, \"%s\", o)", f$model, freq),
+    if (is.null(f$waves)) "f$curve$params   # estimates with 95% intervals" else "f$waves$weights   # evidence for 1, 2, ... waves",
     "round(f$q[, c(2, 7, 12, 17, 22), drop = FALSE])   # 2.5%, 25%, 50%, 75%, 97.5%"), collapse = "\n"))
   body <- switch(f$model,
     Baseline = c(sprintf("s <- %d  # length of the repeating cycle; 1 = carry the last value forward", f$cycle),

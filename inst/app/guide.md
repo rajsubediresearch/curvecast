@@ -23,13 +23,27 @@ Your data stay in this browser. Nothing is sent to a server.
 | Gompertz | Growth that slows steadily | Long tail after the peak; only two shape parameters |
 | Gen. logistic | Logistic with slower-than-exponential growth | Flexible, still fairly stable |
 | Gen. Richards | Both extensions | Most flexible; needs the most data |
+| Multi-wave | Several overlapping waves added up | For outbreaks that surge again; also copes with gaps |
 | Ensemble | Middle of the other models | Often the safest choice |
 | Weighted ensemble | The same, but models that forecast well before count for more | Needs a run on the Evaluate page |
 | Stacked ensemble | The average that would have worked best on past dates | Needs more past dates to be steady |
 
-**Growth curves** describe one wave that rises, peaks and ends. They suit an outbreak whose window starts near its beginning. They cannot foresee a second wave, and seasonal or endemic series with several waves are not their job. They need a window without missing values.
+**Growth curves**, except Multi-wave, describe one wave that rises, peaks and ends. They suit an outbreak whose window starts near its beginning. They cannot foresee a second wave, and seasonal or endemic series with several waves are not their job. They need a window without missing values.
 
 None of these models knows about immunity, contacts or interventions. They extend patterns, so they suit short horizons.
+
+## Several waves
+
+**Multi-wave** adds up one to four logistic waves. Each has its own size and timing, and they share one growth rate, which keeps the model small. AICc weighs the evidence for one, two, three or four waves, and the forecast mixes them by that weight. The idea that an epidemic can be a sum of overlapping sub-epidemics comes from Chowell and colleagues.
+
+The app says **Possible new wave** when most of the evidence has one wave still growing next to an earlier one that has passed its peak. How far to trust it:
+
+* **Simulations:** with no second wave, it raised a false alarm about 2% of the time. It noticed about half of the new waves that already made up more than three quarters of cases, and fewer of the smaller ones.
+* **Real data:** on 35 series around their busiest time, the next 4 points averaged more than 10% above recent levels after 74% of the alarms, and after 21% of the windows without one.
+
+So an alarm is worth a look, and silence proves nothing. It cannot foresee a wave that has not begun, and nobody can tell from early counts how large one will get. Its 95% intervals held only about two thirds of observations in those busy periods, like the other growth curves, so read them as too narrow. For series that rise and fall every year, use a yearly pattern instead.
+
+Its main value is in the ensemble. On the same series, adding it lowered the plain ensemble's WIS by about 6%, and the score improved in 74% of the series.
 
 ## Reading the scores
 
@@ -96,6 +110,7 @@ Recent counts are provisional. The CDC data are free on CDC's website, and using
 
 ## References
 
+* Chowell G, Tariq A, Hyman JM. A novel sub-epidemic modeling framework for short-term forecasting epidemic waves. *BMC Med* 2019;17:164. [doi:10.1186/s12916-019-1406-6](https://doi.org/10.1186/s12916-019-1406-6)
 * Coroneo L, Iacone F. Comparing predictive accuracy in small samples using fixed-smoothing asymptotics. *J Appl Econometrics* 2020;35:391-409. [doi:10.1002/jae.2756](https://doi.org/10.1002/jae.2756)
 * Lazarus E, Lewis DJ, Stock JH, Watson MW. HAR inference: recommendations for practice. *J Bus Econ Stat* 2018;36:541-559. [doi:10.1080/07350015.2018.1506926](https://doi.org/10.1080/07350015.2018.1506926)
 * Chowell G, Bleichrodt A, Dahal S, et al. GrowthPredict: a toolbox and tutorial-based primer for fitting and forecasting growth trajectories using phenomenological growth models. *Sci Rep* 2024;14:1630. [doi:10.1038/s41598-024-51852-8](https://doi.org/10.1038/s41598-024-51852-8)

@@ -1,8 +1,8 @@
 # Plots. Each model keeps one colour everywhere.
-utils::globalVariables(c("k", "l", "l50", "l95", "m", "model", "part", "q25", "q500", "q975", "r", "u50", "u95", "v"))      # columns used inside aes()
+utils::globalVariables(c("k", "l", "l50", "l95", "m", "model", "part", "q25", "q500", "q975", "r", "u50", "u95", "v", "w"))      # columns used inside aes()
 
 MODEL_COLS <- c(Baseline = "#7a7a7a", ARIMA = "#257de0", ETS = "#f47230", GLM = "#00b894", GAM = "#f2a600", Prophet = "#ee7fac",
-  GGM = "#0a7d8c", Logistic = "#c23b5a", Richards = "#8c5a2b", Gompertz = "#3b4cc0", `Gen. logistic` = "#5b8c2a", `Gen. Richards` = "#8a4b9e", Ensemble = "#6a4ce2",
+  GGM = "#0a7d8c", Logistic = "#c23b5a", Richards = "#8c5a2b", Gompertz = "#3b4cc0", `Gen. logistic` = "#5b8c2a", `Gen. Richards` = "#8a4b9e", `Multi-wave` = "#d1495b", Ensemble = "#6a4ce2",
   `Weighted ensemble` = "#b0157a", `Stacked ensemble` = "#4a4a9c")
 INK <- "#191919"; INK2 <- "#666666"; GRID <- "#e7e7e7"
 
@@ -130,4 +130,15 @@ plot_acf <- function(f) {
   ggplot2::ggplot(d, ggplot2::aes(l, a)) + ggplot2::annotate("rect", xmin = -Inf, xmax = Inf, ymin = -b, ymax = b, fill = "#efefef") + ggplot2::geom_hline(yintercept = 0, colour = "#9c9c9c") +
     ggplot2::geom_segment(ggplot2::aes(xend = l, yend = 0), colour = model_cols(f$model)[[1]], linewidth = 1.6) + ggplot2::scale_y_continuous(limits = c(-1, 1) * max(0.5, 1.2 * b, abs(d$a))) +
     ggplot2::labs(x = "Lag", y = "Autocorrelation") + theme_fw()
+}
+
+# The separate waves of a multi-wave fit, stacked, continued over the forecast period. f: a fit from fit_model("Multi-wave", ...)
+plot_waves <- function(f, time, y, h, freq, name) {
+  n <- length(y); k <- seq_len(n + h) - lead_na(y); all <- c(time, step_time(time[n], seq_len(h), freq)); p <- f$waves$p; K <- (length(p) - 1) / 2; use <- k >= 1; o <- order(p[K + 1:K])
+  a <- waves_by(p, k[use])[, o, drop = FALSE]; d <- data.frame(t = rep(all[use], K), v = as.numeric(a), w = factor(rep(paste("Wave", seq_len(K)), each = sum(use)), rev(paste("Wave", seq_len(K)))))
+  ggplot2::ggplot(d, ggplot2::aes(t, v)) + ggplot2::annotate("rect", xmin = time[n], xmax = all[n + h], ymin = -Inf, ymax = Inf, fill = "#efefef") +
+    ggplot2::geom_area(ggplot2::aes(fill = w), colour = "white", linewidth = 0.5, alpha = 0.85) +
+    ggplot2::geom_point(data = data.frame(t = time, v = y), colour = INK, size = 1.9, na.rm = TRUE) +
+    ggplot2::scale_fill_manual(values = stats::setNames(c("#257de0", "#f2a600", "#d1495b", "#00b894")[seq_len(K)], paste("Wave", seq_len(K))), breaks = paste("Wave", seq_len(K))) +
+    ggplot2::labs(x = NULL, y = name) + y_scale(FALSE) + x_scale(all[use]) + theme_fw()
 }

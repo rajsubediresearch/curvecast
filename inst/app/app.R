@@ -65,7 +65,7 @@ s_opt <- prerender(accordion(open = FALSE, accordion_panel("Model options", s_op
 s_mod <- prerender(tagList(
   h2(class = "step", "3. Models"),
   checkboxGroupInput("models", "Statistical models", CHOICES, setdiff(CHOICES, "Prophet"), inline = TRUE),
-  checkboxGroupInput("growth", "Growth curves (one wave)", names(GROWTH), c("Richards", "Gompertz", "Gen. logistic"), inline = TRUE),
+  checkboxGroupInput("growth", "Growth curves", stats::setNames(c(names(GROWTH), "Multi-wave"), c(names(GROWTH), "Multi-wave (1 to 4 waves)")), c("Richards", "Gompertz", "Gen. logistic", "Multi-wave"), inline = TRUE),
   checkboxInput("ens", "Ensemble of the chosen models", TRUE),
   uiOutput("season_ui"), s_opt))
 side <- sidebar(width = 340, s_data, s_win, s_mod, div(class = "runbar", uiOutput("stale"), actionButton("run", "Run forecast", class = "btn-primary w-100")))
@@ -78,6 +78,7 @@ pg_fc <- tagList(
                    div(class = "d-flex gap-3 align-items-center", checkboxInput("log", "Log scale", FALSE, width = "auto"), download_btn("dl_png", "PNG"), download_btn("dl_pdf", "PDF"))),
        imageOutput("fc_plot", height = "auto"),
        small("Line: middle forecast. Dark band: 50% interval. Light band: 95% interval. Black dots were used for fitting; open dots were held back.")),
+  uiOutput("waves_card"),
   card(card_header("Where this window sits in the series"), imageOutput("series_plot", height = "170px")),
   card(card_header(class = "d-flex justify-content-between align-items-center", "Forecast table", download_btn("dl_fc", "All quantiles (CSV)")),
        div(class = "table-responsive", uiOutput("fc_table")), small("Middle forecast, with the 95% interval in brackets.")),
@@ -235,8 +236,9 @@ server <- function(input, output, session) {
   good <- reactive({ r <- R(); validate(need(length(r$ok) > 0, "None of the chosen models could be fitted. The reasons are listed above.")); r })
 
   output$fails <- renderUI({ r <- R(); bad <- Filter(function(f) !is.null(f$error), r$fits); w <- r$s$y[r$idx]
-    tagList(if (length(bad)) alert("warning", strong("Not fitted: "), paste0(names(bad), " (", vapply(bad, `[[`, "", "error"), ")", collapse = "; "), "."),
+    tagList(if (length(bad)) alert("warning", strong("Not fitted: "), { e <- vapply(bad, `[[`, "", "error"); paste0(vapply(unique(e), function(k) paste0(paste(names(bad)[e == k], collapse = ", "), " (", k, ")"), ""), collapse = "; ") }),
             if (isTRUE(input$season) && !identical(r$s$o$season, FALSE) && !season_ok(r$s$d$freq, length(r$idx))) alert("warning", "The seasonal pattern was left out: the window is shorter than two full cycles."),
+            if (isTRUE(r$ok[["Multi-wave"]]$waves$new >= NEW_WAVE)) alert("info", strong("Possible new wave. "), "In the multi-wave fit, a wave that has not peaked yet adds to an earlier one. This is a hint, not a diagnosis. See the Guide for how often it was right."),
             if (mean(is.na(w)) > 0.2) alert("warning", sprintf("%d of the %d points in this window are missing for this series.", sum(is.na(w)), length(w))),
             if (sum(w, na.rm = TRUE) < 30 && all(w >= 0, na.rm = TRUE)) alert("warning", "Very few events in this window. Treat every forecast here with caution."),
             if (r$s$h > length(r$idx) / 2) alert("warning", "The forecast reaches more than half as far ahead as the data go back. Expect it to be unreliable.")) })
@@ -248,6 +250,9 @@ server <- function(input, output, session) {
            function(x, w) 60 + (if (narrow(w)) 190 else 250) * fc_rows(x$r, narrow(w)))
   plot_out("series_plot", function() R()$s, function(s, w) plot_series(s$d$time, s$y, s$origin, s$window, s$h, NULL), 170)
 
+  output$waves_card <- renderUI(if (!is.null(R()$ok[["Multi-wave"]])) card(card_header("Waves found in this window"), imageOutput("p_waves", height = "260px"),
+    small("Best multi-wave fit: each colour is one wave, stacked. Grey: the forecast period. The forecast itself also weighs fits with other numbers of waves.")))
+  plot_out("p_waves", function() { r <- R(); req(r$ok[["Multi-wave"]]); r }, function(r, w) plot_waves(r$ok[["Multi-wave"]], r$s$d$time[r$idx], r$s$y[r$idx], r$s$h, r$s$d$freq, r$s$series), 260)
   html_out("fc_table", good, function(r) { s <- r$s; k <- s$origin + seq_len(s$h)
     t <- data.frame(Target = fmt_time(step_time(s$d$time[s$origin], seq_len(s$h), s$d$freq)))
     if (any(k <= length(s$y))) t$Observed <- ifelse(k <= length(s$y) & !is.na(s$y[k]), nice(s$y[k]), "")

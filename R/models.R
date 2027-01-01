@@ -3,7 +3,7 @@
 
 QL <- c(0.01, 0.025, seq(0.05, 0.95, by = 0.05), 0.975, 0.99)
 STAT_MODELS <- c("Baseline", "ARIMA", "ETS", "GLM", "GAM", "Prophet")
-MODELS <- c(STAT_MODELS, names(GROWTH), "Ensemble")
+MODELS <- c(STAT_MODELS, names(GROWTH), "Multi-wave", "Ensemble")
 
 default_options <- function() list(
   family = "nb",          # GLM/GAM: nb, poisson, normal
@@ -235,10 +235,11 @@ fit_model <- function(model, y, h, freq, o = default_options(), time = NULL) {
     pad <- lead_na(y); if (pad > 0) { y <- y[-seq_len(pad)]; time <- time[-seq_len(pad)] }
     nonneg <- all(y >= 0, na.rm = TRUE)
     if (o$season && !season_ok(freq, length(y))) o$season <- FALSE
-    if (!nonneg) { if (model %in% c("GLM", "GAM", names(GROWTH))) o$family <- "normal"; o$transform <- "none" }
+    if (!nonneg) { if (model %in% c("GLM", "GAM", "Multi-wave", names(GROWTH))) o$family <- "normal"; o$transform <- "none" }
     r <- with_seed(o$seed, switch(model,
       Baseline = fit_baseline(y, h, freq, o), ARIMA = fit_arima(y, h, freq, o), ETS = fit_ets(y, h, freq, o),
       GLM = fit_glm(y, h, freq, o), GAM = fit_gam(y, h, freq, o), Prophet = fit_prophet(y, h, freq, o, time),
+      `Multi-wave` = fit_waves(y, h, freq, o),
       fit_growth_curve(model, y, h, freq, o)))
     r$q <- tidy_q(r$q, nonneg)
     if (any(!is.finite(r$q))) stop("the forecast is not finite")

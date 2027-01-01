@@ -5,21 +5,21 @@ runs in your browser and an R package that does the same work from code. It is b
 
 **Open the app:** https://rajsubediresearch.github.io/curvecast/
 
-There is nothing to install, and the data stay on your computer. Version 0.2.0, still being built and tested.
+There is nothing to install, and the data stay on your computer. Version 0.3.0, still being built and tested.
 
 ## Models
 
 | Group | Models |
 | --- | --- |
 | Statistical | Baseline, ARIMA, ETS, GLM, GAM (Prophet when run locally with the prophet package) |
-| Growth curves | GGM, logistic, Richards, Gompertz, generalized logistic, generalized Richards |
+| Growth curves | GGM, logistic, Richards, Gompertz, generalized logistic, generalized Richards; multi-wave (1 to 4 overlapping waves, with a hint when a new one may be starting) |
 | Combined | Ensemble (median or mean of the chosen models), weighted ensemble and stacked ensemble (weights learned from past scores) |
 
 Every model gives a full forecast with 50% and 95% intervals, a plain-language summary and R code that reproduces it. The
 Evaluate page re-forecasts from many past dates, scores each model (WIS, error, coverage), checks calibration and tests
 whether a model really beats another.
 
-Planned: growth curves with several waves, and machine-learning models.
+Planned: VAR lasso and machine-learning models.
 Mechanistic models such as SIR are left out on purpose.
 
 ## Use it from R
@@ -41,7 +41,8 @@ round(f$Gompertz$q[, c(2, 12, 22)])                         # 2.5%, 50% and 97.5
 ```
 R/models.R       statistical models and ensemble        R/score.R    WIS, coverage, rolling evaluation
 R/growth.R       growth curves as forecast models       R/plots.R    plots
-R/growth_fit.R   fitting them (calls src/, in C)        R/explain.R  summaries and R code
+R/waves.R        several overlapping waves
+R/growth_fit.R   fitting the growth curves (calls src/, in C)        R/explain.R  summaries and R code
 R/combine.R      learned ensembles, test between models
 inst/app/        the app, its guide and example data    tests/       Rscript tests/tests.R
 tools/browser.R  prepares the browser version           data-raw/    rebuilds the example data
@@ -57,6 +58,11 @@ The growth curves follow the GrowthPredict toolbox of Gerardo Chowell and collea
 > Chowell G, Bleichrodt A, Dahal S, et al. GrowthPredict: a toolbox and tutorial-based primer for fitting and forecasting
 > growth trajectories using phenomenological growth models. *Scientific Reports* 2024;14:1630.
 > doi:[10.1038/s41598-024-51852-8](https://doi.org/10.1038/s41598-024-51852-8)
+
+The multi-wave model is a simplified version of their idea of overlapping sub-epidemics, written from scratch:
+
+> Chowell G, Tariq A, Hyman JM. A novel sub-epidemic modeling framework for short-term forecasting epidemic waves.
+> *BMC Medicine* 2019;17:164. doi:[10.1186/s12916-019-1406-6](https://doi.org/10.1186/s12916-019-1406-6)
 
 The statistical models and the app come from [StatFitForecast](https://github.com/rajsubediresearch/StatFitForecast).
 The Guide page lists the sources and terms of the example data.
