@@ -2,7 +2,7 @@
 
 explain <- function(f, freq) {
   u <- FREQ_WORD[[freq]]; o <- f$options
-  txt <- if (!is.null(f$curve)) explain_growth(f, u) else if (!is.null(f$waves)) explain_waves(f, u) else switch(sub(" .*", "", f$model),
+  txt <- if (!is.null(f$curve)) explain_growth(f, u) else if (!is.null(f$waves)) explain_waves(f, u) else if (!is.null(f$learned)) explain_learn(f) else switch(sub(" .*", "", f$model),
     Baseline = paste0("Assumes nothing changes: the forecast ", if (f$cycle == 1) "is the last value" else paste0("repeats the last ", f$cycle, " values"),
                       ", and the interval comes from how much the series usually moves in ", if (f$cycle == 1) paste("one", u) else plural(f$cycle, u), ". A model that cannot beat this is not adding information."),
     ARIMA = {
@@ -39,7 +39,7 @@ r_vec <- function(x) paste(strwrap(paste0("c(", paste(ifelse(is.na(x), "NA", for
 
 # A script that runs on its own and gives the same forecast
 r_code <- function(f, y, h, freq) {
-  if (f$model %in% c("Ensemble", LEARNED, "Prophet") || !is.null(f$error)) return(NULL)
+  if (f$model %in% c("Ensemble", LEARNED, LEARN, "Prophet") || !is.null(f$error)) return(NULL)
   if (lead_na(y) > 0) y <- y[-seq_len(lead_na(y))]
   o <- f$options; tr <- transforms[[o$transform]]; n <- length(y); s <- if (o$season) FREQ_SEASON[[freq]] else 1
   head <- c(paste0("# ", f$model, ": ", f$spec), paste0("y <- ", r_vec(y)), paste("h <- ", h), "")

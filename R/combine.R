@@ -71,6 +71,32 @@ combine_learned <- function(fits, fc, time, y, origin, which = LEARNED) {
   c(fits, stats::setNames(out, vapply(out, `[[`, "", "model")))
 }
 
+# Conformal correction of the intervals. For each central interval, how many half-widths from the median did past outcomes
+# fall? The matching quantile of those distances stretches (or narrows) the interval. It is pulled towards no change while
+# there are few past dates and limited to 5 times. A, N: forecast x quantile matrices, past and new; y: past outcomes.
+conformal <- function(A, y, N, dates, pull = 5, most = 5) {
+  mid <- 12; d <- y - A[, mid]; k <- length(y); c <- rep(1, length(QL))
+  for (j in 1:11) { half <- ifelse(d > 0, A[, 24 - j] - A[, mid], A[, mid] - A[, j]) + 1e-9
+    c[c(j, 24 - j)] <- sort(abs(d) / half)[min(k, ceiling((k + 1) * (1 - 2 * QL[j])))] }
+  c <- pmin(pmax(c, 1 / most), most)^(dates / (dates + pull)); Q <- N[, mid] + (N - N[, mid]) * rep(c, each = nrow(N))
+  for (j in 11:1) { Q[, j] <- pmin(Q[, j], Q[, j + 1]); Q[, 24 - j] <- pmax(Q[, 24 - j], Q[, 23 - j]) }      # wider intervals hold narrower ones
+  Q
+}
+
+# Correct past forecasts (rows of a table like rolling()$forecasts), each date from outcomes known by then.
+# new: optionally, fits from run_models() made at row `origin`, to correct instead.
+calibrate <- function(fc, time, y, new = NULL, origin = NULL) {
+  t <- fmt_time(time); low <- if (all(y >= 0, na.rm = TRUE)) 0 else -Inf
+  known <- function(d, o) { k <- match(d$target_end_date, t); d[!is.na(k) & k <= o & !is.na(y[k]), ] }
+  wide <- function(d) matrix(d$value[order(d$origin_date, d$horizon, d$output_type_id)], ncol = length(QL), byrow = TRUE)
+  fix <- function(past, N) { n <- length(unique(past$origin_date)); if (n < MIN_PAST) return(NULL)
+    obs <- past[past$output_type_id == 0.5, ]; obs <- obs[order(obs$origin_date, obs$horizon), ]
+    pmax(conformal(wide(past), y[match(obs$target_end_date, t)], N, n), low) }
+  if (!is.null(new)) return(lapply(new, function(f) { q <- if (is.null(f$error)) fix(known(fc[fc$model == f$model, ], origin), f$q); if (!is.null(q)) { f$q <- q; f$note <- c(f$note, "Intervals corrected from its own past errors.") }; f }))
+  do.call(rbind, lapply(split(fc, fc$model), function(d) { raw <- d; for (o in unique(raw$origin_date)) { i <- which(raw$origin_date == o); i <- i[order(raw$horizon[i], raw$output_type_id[i])]
+    q <- fix(known(raw, match(o, t)), wide(raw[i, ])); if (!is.null(q)) d$value[i] <- signif(as.numeric(t(q)), 7) }; d }))
+}
+
 # Diebold-Mariano test on the WIS of each model against a reference. Forecasts from neighbouring dates share
 # outcomes, so the variance uses a few slow cosine waves and a t distribution, which stays honest with few dates
 # (equal-weighted cosine: Lazarus et al. 2018; for forecasts: Coroneo & Iacone 2020).

@@ -1,3 +1,12 @@
+# curvecast 0.4.0
+
+* Three learning models that use the whole history and not only the window: lasso on a series' own lags, VAR lasso on the
+  lags of every series, and boosted trees trained on all series together. Written in C, without extra packages. On 34 real
+  series they made the plain ensemble's WIS about 11% lower, and lower in 79% of them.
+* Conformal correction: intervals can be corrected from each model's own past errors.
+* New default models: ARIMA, ETS, GAM, Richards, Multi-wave and the three learning models. On the same series their
+  ensemble did slightly better than one of all eleven models.
+
 # curvecast 0.3.0
 
 * Multi-wave model: 1 to 4 overlapping logistic waves with one shared growth rate, weighted by AICc. Copes with gaps in the

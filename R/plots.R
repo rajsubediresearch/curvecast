@@ -2,7 +2,7 @@
 utils::globalVariables(c("k", "l", "l50", "l95", "m", "model", "part", "q25", "q500", "q975", "r", "u50", "u95", "v", "w"))      # columns used inside aes()
 
 MODEL_COLS <- c(Baseline = "#7a7a7a", ARIMA = "#257de0", ETS = "#f47230", GLM = "#00b894", GAM = "#f2a600", Prophet = "#ee7fac",
-  GGM = "#0a7d8c", Logistic = "#c23b5a", Richards = "#8c5a2b", Gompertz = "#3b4cc0", `Gen. logistic` = "#5b8c2a", `Gen. Richards` = "#8a4b9e", `Multi-wave` = "#d1495b", Ensemble = "#6a4ce2",
+  GGM = "#0a7d8c", Logistic = "#c23b5a", Richards = "#8c5a2b", Gompertz = "#3b4cc0", `Gen. logistic` = "#5b8c2a", `Gen. Richards` = "#8a4b9e", `Multi-wave` = "#d1495b", Lasso = "#008a8a", `VAR lasso` = "#00658f", `Boosted trees` = "#7c9a00", Ensemble = "#6a4ce2",
   `Weighted ensemble` = "#b0157a", `Stacked ensemble` = "#4a4a9c")
 INK <- "#191919"; INK2 <- "#666666"; GRID <- "#e7e7e7"
 

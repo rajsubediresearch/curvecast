@@ -151,4 +151,32 @@ check(sprintf("a strong new wave is noticed: %.0f%%", 100 * mean(al2)), mean(al2
 check("the wave plot draws, also with gaps at the start", { f <- fit_model("Multi-wave", c(NA, NA, round(W(2))), 4, "week", ob); inherits(ggplot2::ggplot_build(plot_waves(f, as.Date("2024-01-06") + 7 * 0:31, c(NA, NA, round(W(2))), 4, "week", "x")), "ggplot_built") })
 check("R code for waves gives the same forecast", { f <- mw[[1]]; set.seed(4); mu <- W(1) + 2; yy <- rnbinom(length(mu), mu = mu, size = mu / 2); txt <- sub("round\\((.*)\\)   #.*$", "\\1", r_code(f, yy, 4, "week")); max(abs(eval(parse(text = txt), new.env()) - f$q[, c(2, 7, 12, 17, 22)])) < 1e-9 })
 
+# ---- learning models
+set.seed(11); X <- matrix(rnorm(120 * 12), 120); X[, 2] <- X[, 1] + 0.3 * X[, 2]; v <- X[, 1] - 0.5 * X[, 5] + rnorm(120); lam <- c(0.8, 0.2, 0.05, 0.005); b <- .Call(C_lasso, X, v, lam)
+S <- scale(X) * sqrt(120 / 119); check("lasso solves its problem (optimality conditions)", all(sapply(1:4, function(l) { bs <- b[-1, l] * apply(X, 2, function(x) sqrt(mean((x - mean(x))^2))); g <- crossprod(S, v - cbind(1, X) %*% b[, l]) / 120
+  on <- bs != 0; all(abs(g[on] - lam[l] * sign(bs[on])) < 1e-4) && all(abs(g[!on]) <= lam[l] + 1e-4) })))
+if (requireNamespace("glmnet", quietly = TRUE)) check("lasso agrees with glmnet", max(abs(b - as.matrix(stats::coef(glmnet::glmnet(X, v, lambda = lam, thresh = 1e-14))))) < 2e-3)
+check("one tree finds the best split", { x <- cbind(c(1:20)); z <- rep(c(0, 5), c(12, 8)); all(abs(boost(x, z, cbind(c(12, 13)), trees = 1, depth = 1, rate = 1, min = 2) - c(0, 5)) < 1e-12) })
+if (requireNamespace("gbm", quietly = TRUE)) check("boosted trees agree with gbm", { D <- data.frame(X[, 1:3], v); m <- gbm::gbm(v ~ ., data = D, distribution = "gaussian", n.trees = 100, interaction.depth = 1, shrinkage = 0.1, n.minobsinnode = 10, bag.fraction = 1)
+  max(abs(predict(m, D, n.trees = 100) - boost(X[, 1:3], v, X[, 1:3], trees = 100, depth = 1, rate = 0.1))) < 1e-9 })
+check("boosted trees learn an interaction", { A <- matrix(runif(900, -1, 1), 300); z <- A[, 1] * (A[, 2] > 0); cor(boost(A[1:200, ], z[1:200], A[201:300, ]), z[201:300]) > 0.9 })
+# one series leads the other by two steps
+set.seed(12); lead <- 200 + 80 * sin(1:122 / 5) + 40 * sin(1:122 / 2.3); two <- cbind(follow = rpois(120, lead[1:120]), lead = rpois(120, lead[3:122]))
+lf <- lapply(stats::setNames(LEARN, LEARN), function(m) fit_model(m, two[85:104, 1], 4, "index", o, hist = two[1:104, ]))
+check("learning models give proper forecasts", all(sapply(lf, function(f) is.null(f$error) && all(apply(f$q, 1, diff) >= 0) && all(f$q >= 0) && length(f$fitted) == 20 && nchar(explain(f, "week")) > 100)))
+check("VAR lasso uses the leading series", { e <- function(m) mean(sapply(90:112, function(i) abs(fit_model(m, two[(i - 19):i, 1], 2, "index", o, hist = two[1:i, ])$q[2, 12] - two[i + 2, 1]))); e("VAR lasso") < 0.9 * e("Lasso") })
+check("learning models never see past the forecast date", { A <- two; A[105:120, ] <- 1e6; h1 <- rolling(1:120, two[, 1], "index", LEARN, 20, 2, 4, 1, o, last = 105, hist = two)$forecasts; A2 <- rolling(1:120, two[, 1], "index", LEARN, 20, 2, 4, 1, o, last = 105, hist = A)$forecasts; identical(h1, A2) })
+check("learning models say why they cannot run", grepl("at least 30", fit_model("Lasso", y[1:20], 2, "week", o)$error) && grepl("two series", fit_model("VAR lasso", two[85:104, 1], 2, "week", o, hist = two[1:104, 1, drop = FALSE])$error))
+check("they cope with gaps, a late start and negative values", { A <- two; A[c(50, 51, 90), ] <- NA; A[1:15, 1] <- NA; all(sapply(LEARN, function(m) is.null(fit_model(m, A[85:104, 1], 3, "week", o, hist = A[1:104, ])$error) && is.null(fit_model(m, two[85:104, 1] - 200, 3, "week", o, hist = two[1:104, ] - 200)$error))) })
+
+# ---- interval correction
+set.seed(13); mk <- function(sd, n = 30) do.call(rbind, lapply(1:n, function(i) data.frame(model = "A", origin_date = as.character(i), target_end_date = as.character(i + 1), horizon = 1, output_type_id = QL, value = qnorm(QL, 100, sd)))); yn <- rnorm(31, 100, 10)
+inside <- function(d) mean(sapply(16:30, function(i) { e <- d[d$origin_date == i, ]; yn[i + 1] >= e$value[2] && yn[i + 1] <= e$value[22] }))
+wid <- function(d) { e <- d[d$origin_date == "30", ]; e$value[22] - e$value[2] }
+check("too narrow intervals are widened, too wide ones narrowed", { n <- calibrate(mk(4), 1:31, yn); w <- calibrate(mk(30), 1:31, yn); wid(n) > 1.5 * wid(mk(4)) && wid(w) < 0.8 * wid(mk(30)) && inside(n) > inside(mk(4)) })
+check("the median stays, quantiles stay ordered", { n <- calibrate(mk(4), 1:31, yn); all(abs(n$value[n$output_type_id == 0.5] - 100) < 1e-4) && all(tapply(n$value, n$origin_date, function(v) all(diff(v) >= 0))) })
+check("the correction never uses later outcomes", { y2 <- yn; y2[21:31] <- 1e5; a <- calibrate(mk(4), 1:31, yn); b <- calibrate(mk(4), 1:31, y2); i <- as.numeric(a$origin_date) <= 20; identical(a$value[i], b$value[i]) && !identical(a$value, b$value) })
+check("a new forecast is corrected the same way", { q <- rbind(qnorm(QL, 100, 4)); f <- calibrate(mk(4), 1:31, yn, list(A = list(model = "A", q = q)), 30)$A; d <- calibrate(mk(4), 1:31, yn); max(abs(f$q - d$value[d$origin_date == "30"])) < 1e-3 && grepl("past errors", f$note) })
+check("no correction with too few past dates", { f <- calibrate(mk(4), 1:31, yn, list(A = list(model = "A", q = rbind(QL))), 3)$A; identical(f$q, rbind(QL)) })
+
 cat("\n", n_ok, " passed, ", n_bad, " failed\n", sep = ""); if (n_bad) quit(status = 1)

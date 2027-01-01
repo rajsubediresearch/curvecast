@@ -5,7 +5,7 @@ runs in your browser and an R package that does the same work from code. It is b
 
 **Open the app:** https://rajsubediresearch.github.io/curvecast/
 
-There is nothing to install, and the data stay on your computer. Version 0.3.0, still being built and tested.
+There is nothing to install, and the data stay on your computer. Version 0.4.0, still being built and tested.
 
 ## Models
 
@@ -13,13 +13,15 @@ There is nothing to install, and the data stay on your computer. Version 0.3.0, 
 | --- | --- |
 | Statistical | Baseline, ARIMA, ETS, GLM, GAM (Prophet when run locally with the prophet package) |
 | Growth curves | GGM, logistic, Richards, Gompertz, generalized logistic, generalized Richards; multi-wave (1 to 4 overlapping waves, with a hint when a new one may be starting) |
+| Learning | Lasso on own lags, VAR lasso on the lags of every series, boosted trees trained on all series |
 | Combined | Ensemble (median or mean of the chosen models), weighted ensemble and stacked ensemble (weights learned from past scores) |
 
 Every model gives a full forecast with 50% and 95% intervals, a plain-language summary and R code that reproduces it. The
 Evaluate page re-forecasts from many past dates, scores each model (WIS, error, coverage), checks calibration and tests
 whether a model really beats another.
 
-Planned: VAR lasso and machine-learning models.
+The intervals can be corrected from each model's own past errors (conformal prediction).
+
 Mechanistic models such as SIR are left out on purpose.
 
 ## Use it from R
@@ -43,7 +45,8 @@ R/models.R       statistical models and ensemble        R/score.R    WIS, covera
 R/growth.R       growth curves as forecast models       R/plots.R    plots
 R/waves.R        several overlapping waves
 R/growth_fit.R   fitting the growth curves (calls src/, in C)        R/explain.R  summaries and R code
-R/combine.R      learned ensembles, test between models
+R/learn.R        lasso, VAR lasso, boosted trees (calls src/, in C)
+R/combine.R      learned ensembles, interval correction, test between models
 inst/app/        the app, its guide and example data    tests/       Rscript tests/tests.R
 tools/browser.R  prepares the browser version           data-raw/    rebuilds the example data
 ```

@@ -1,22 +1,25 @@
 \name{curvecast}
 \alias{curvecast}\alias{run_app}\alias{read_series}\alias{default_options}\alias{fit_model}\alias{run_models}\alias{rolling}
-\alias{to_long}\alias{score_long}\alias{common_tasks}\alias{summarise_scores}\alias{plot_forecast}\alias{MODELS}\alias{plot_waves}\alias{add_learned}\alias{combine_learned}\alias{dm_test}
+\alias{to_long}\alias{score_long}\alias{common_tasks}\alias{summarise_scores}\alias{plot_forecast}\alias{MODELS}\alias{plot_waves}\alias{calibrate}\alias{all_series}\alias{add_learned}\alias{combine_learned}\alias{dm_test}
 \title{Forecast any time series with many models}
 \description{\code{run_app()} opens the app. The other functions do the same work from R.}
 \usage{
 run_app(...)
 read_series(file = NULL, text = NULL)
 default_options()
-fit_model(model, y, h, freq, o = default_options(), time = NULL)
-run_models(models, y, h, freq, o = default_options(), time = NULL)
+fit_model(model, y, h, freq, o = default_options(), time = NULL, hist = NULL)
+run_models(models, y, h, freq, o = default_options(), time = NULL, hist = NULL)
 rolling(time, y, freq, models, window, h, n_origins = 12, every = 1, o = default_options(),
-  series = "Series", last = length(y), progress = function(i, n) NULL)
+  series = "Series", last = length(y), progress = function(i, n) NULL,
+  hist = cbind(y))
 to_long(fits, series, origin, freq)
 score_long(fc, time, y, log_scale = FALSE)
 common_tasks(s)
 summarise_scores(s, by = NULL)
 add_learned(fc, time, y, which)
 combine_learned(fits, fc, time, y, origin, which)
+calibrate(fc, time, y, new = NULL, origin = NULL)
+all_series(d, series)
 dm_test(s, ref = "Baseline", every = 1)
 plot_forecast(fits, time, y, origin, window, h, freq, name, log = FALSE, narrow = FALSE)
 plot_waves(f, time, y, h, freq, name)
@@ -36,6 +39,9 @@ MODELS
 \item{series, name}{Name of the series.}
 \item{progress}{Called after each date with its number and the total.}
 \item{f}{Result of \code{fit_model("Multi-wave", ...)}.}
+\item{hist}{Matrix of every series from its start, the one to forecast in the first column, as \code{all_series} makes. Used by the lasso and the boosted trees. In \code{rolling} it covers all of \code{time}, otherwise it ends at the forecast date.}
+\item{new}{Fits from \code{run_models} to correct instead of the past forecasts.}
+\item{d}{Data from \code{read_series}.}
 \item{fits}{Result of \code{run_models}.}
 \item{origin}{Last date used (\code{to_long}) or its row (\code{plot_forecast}, \code{combine_learned}).}
 \item{which}{"Weighted ensemble", "Stacked ensemble" or both (the default).}
@@ -49,6 +55,7 @@ MODELS
 \value{\code{fit_model} returns a list with \code{q}, a matrix of 23 predictive quantiles (columns) for each step ahead (rows), the fitted values,
 residuals and facts about the fit, or \code{error}. \code{run_models} returns one such list per model.
 \code{add_learned} adds ensembles whose weights come only from outcomes known at each date; \code{combine_learned} does so for a new forecast.
+\code{calibrate} corrects the intervals of each model from its own past errors (conformal prediction), using only outcomes known at each date.
 \code{dm_test} gives the mean difference in WIS from \code{ref}, its 95\% interval and p-value, or \code{NA} with too few dates.}
 \examples{
 y <- c(3, 5, 9, 14, 30, 41, 66, 90, 102, 131, 120, 118, 84, 70)

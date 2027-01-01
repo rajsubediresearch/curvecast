@@ -3,7 +3,7 @@
 
 QL <- c(0.01, 0.025, seq(0.05, 0.95, by = 0.05), 0.975, 0.99)
 STAT_MODELS <- c("Baseline", "ARIMA", "ETS", "GLM", "GAM", "Prophet")
-MODELS <- c(STAT_MODELS, names(GROWTH), "Multi-wave", "Ensemble")
+MODELS <- c(STAT_MODELS, names(GROWTH), "Multi-wave", LEARN, "Ensemble")
 
 default_options <- function() list(
   family = "nb",          # GLM/GAM: nb, poisson, normal
@@ -228,7 +228,8 @@ check_window <- function(y) {
 lead_na <- function(y) { k <- which(!is.na(y)); if (length(k)) k[1] - 1 else length(y) }
 
 # Fit one model to the window y. Never stops: a failure comes back as $error.
-fit_model <- function(model, y, h, freq, o = default_options(), time = NULL) {
+# hist: for the learning models, a matrix of every series up to the forecast date, this one first (default: only y).
+fit_model <- function(model, y, h, freq, o = default_options(), time = NULL, hist = NULL) {
   out <- tryCatch({
     check_window(y)
     # Leave out missing values at the start: models treat them differently
@@ -239,7 +240,7 @@ fit_model <- function(model, y, h, freq, o = default_options(), time = NULL) {
     r <- with_seed(o$seed, switch(model,
       Baseline = fit_baseline(y, h, freq, o), ARIMA = fit_arima(y, h, freq, o), ETS = fit_ets(y, h, freq, o),
       GLM = fit_glm(y, h, freq, o), GAM = fit_gam(y, h, freq, o), Prophet = fit_prophet(y, h, freq, o, time),
-      `Multi-wave` = fit_waves(y, h, freq, o),
+      `Multi-wave` = fit_waves(y, h, freq, o), Lasso = , `VAR lasso` = , `Boosted trees` = fit_learn(model, if (is.null(hist)) cbind(y) else hist, length(y), h, freq),
       fit_growth_curve(model, y, h, freq, o)))
     r$q <- tidy_q(r$q, nonneg)
     if (any(!is.finite(r$q))) stop("the forecast is not finite")
@@ -261,14 +262,14 @@ combine <- function(fits, how = "median") {
   a <- simplify2array(lapply(ok, `[[`, "q"))
   dim(a) <- c(nrow(ok[[1]]$q), length(QL), length(ok))
   fa <- vapply(ok, `[[`, numeric(length(ok[[1]]$fitted)), "fitted")
-  list(model = "Ensemble", q = tidy_q(apply(a, 1:2, how), FALSE), fitted = apply(fa, 1, how), resid = NULL,
+  list(model = "Ensemble", q = tidy_q(apply(a, 1:2, how), FALSE), fitted = apply(fa, 1, how, na.rm = TRUE), resid = NULL,
        spec = paste0(toupper(substr(how, 1, 1)), substr(how, 2, 9), " of ", paste(vapply(ok, `[[`, "", "model"), collapse = ", ")),
        k = NA, aicc = NA)
 }
 
-run_models <- function(models, y, h, freq, o = default_options(), time = NULL) {
+run_models <- function(models, y, h, freq, o = default_options(), time = NULL, hist = NULL) {
   models <- MODELS[MODELS %in% models]
-  fits <- lapply(setdiff(models, "Ensemble"), fit_model, y = y, h = h, freq = freq, o = o, time = time)
+  fits <- lapply(setdiff(models, "Ensemble"), fit_model, y = y, h = h, freq = freq, o = o, time = time, hist = hist)
   if ("Ensemble" %in% models) fits <- c(fits, list(combine(fits, o$ensemble)))
   stats::setNames(fits, vapply(fits, `[[`, "", "model"))
 }

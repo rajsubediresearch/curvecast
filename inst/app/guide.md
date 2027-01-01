@@ -24,6 +24,9 @@ Your data stay in this browser. Nothing is sent to a server.
 | Gen. logistic | Logistic with slower-than-exponential growth | Flexible, still fairly stable |
 | Gen. Richards | Both extensions | Most flexible; needs the most data |
 | Multi-wave | Several overlapping waves added up | For outbreaks that surge again; also copes with gaps |
+| Lasso | The latest values of the series itself, keeping only those that help | Uses all earlier data, at least 30 points |
+| VAR lasso | The same with the latest values of every series in the data | Helps when one place leads another |
+| Boosted trees | Many small decision trees, trained on all series together | Can learn shapes the others miss; needs the most history |
 | Ensemble | Middle of the other models | Often the safest choice |
 | Weighted ensemble | The same, but models that forecast well before count for more | Needs a run on the Evaluate page |
 | Stacked ensemble | The average that would have worked best on past dates | Needs more past dates to be steady |
@@ -44,6 +47,22 @@ The app says **Possible new wave** when most of the evidence has one wave still 
 So an alarm is worth a look, and silence proves nothing. It cannot foresee a wave that has not begun, and nobody can tell from early counts how large one will get. Its 95% intervals held only about two thirds of observations in those busy periods, like the other growth curves, so read them as too narrow. For series that rise and fall every year, use a yearly pattern instead.
 
 Its main value is in the ensemble. On the same series, adding it lowered the plain ensemble's WIS by about 6%, and the score improved in 74% of the series.
+
+## Models that learn from history
+
+The lasso, VAR lasso and boosted trees do not use 'Points to fit'. They learn from every value up to the forecast date, and VAR lasso and the trees also from the other series in your file. They predict the change from the latest value, with a separate model for each step ahead. Once two years of data are available they include a yearly pattern (for daily data, a weekly one).
+
+Two things keep them honest. The strength of the lasso penalty is chosen by learning from earlier dates and predicting later ones, never the other way round. And their intervals come from errors on dates later than those used for learning.
+
+On 34 real series (4 steps ahead, around the busiest time) adding all three lowered the plain ensemble's WIS by about 11%, and it improved in 79% of the series. In the worst one it was 30% higher. Each on its own was better than ARIMA, ETS and the single growth curves on average, but could fail badly when something happened that the past had never shown. They know nothing about how epidemics work.
+
+Why are GLM, Gompertz and the generalized logistic model not ticked at the start? On the same series an ensemble without them did slightly better. They are still useful for learning and for single outbreaks.
+
+## Correcting the intervals
+
+Most models are too sure of themselves. Tick **Correct the intervals** on the Evaluate page, and at each past date the app looks at how far earlier outcomes fell from the middle forecast, measured in interval widths, and stretches or narrows each interval to match. This is called conformal prediction. Press **Use in the forecast** to apply it to a new forecast.
+
+On the 34 series the 95% intervals of Multi-wave then held 83% of observations instead of 66%, and those of the Richards curve 80% instead of 61%. The average score hardly changed. With few past dates the correction is kept small. The usual guarantee of conformal prediction assumes that past and future errors are alike, which an epidemic does not promise, so 95% is still a goal and not a fact.
 
 ## Reading the scores
 
@@ -110,6 +129,9 @@ Recent counts are provisional. The CDC data are free on CDC's website, and using
 
 ## References
 
+* Friedman J, Hastie T, Tibshirani R. Regularization paths for generalized linear models via coordinate descent. *J Stat Softw* 2010;33(1):1-22. [doi:10.18637/jss.v033.i01](https://doi.org/10.18637/jss.v033.i01)
+* Friedman JH. Greedy function approximation: a gradient boosting machine. *Ann Stat* 2001;29(5):1189-1232. [doi:10.1214/aos/1013203451](https://doi.org/10.1214/aos/1013203451)
+* Romano Y, Patterson E, Candès E. Conformalized quantile regression. *Adv Neural Inf Process Syst* 2019;32. [arXiv:1905.03222](https://arxiv.org/abs/1905.03222)
 * Chowell G, Tariq A, Hyman JM. A novel sub-epidemic modeling framework for short-term forecasting epidemic waves. *BMC Med* 2019;17:164. [doi:10.1186/s12916-019-1406-6](https://doi.org/10.1186/s12916-019-1406-6)
 * Coroneo L, Iacone F. Comparing predictive accuracy in small samples using fixed-smoothing asymptotics. *J Appl Econometrics* 2020;35:391-409. [doi:10.1002/jae.2756](https://doi.org/10.1002/jae.2756)
 * Lazarus E, Lewis DJ, Stock JH, Watson MW. HAR inference: recommendations for practice. *J Bus Econ Stat* 2018;36:541-559. [doi:10.1080/07350015.2018.1506926](https://doi.org/10.1080/07350015.2018.1506926)

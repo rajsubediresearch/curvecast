@@ -81,7 +81,7 @@ coverage_curve <- function(fc, time, y) {
 
 # Re-forecast from many past dates, each time using only data up to that date
 rolling <- function(time, y, freq, models, window, h, n_origins = 12, every = 1,
-                    o = default_options(), series = "Series", last = length(y), progress = function(i, n) NULL) {
+                    o = default_options(), series = "Series", last = length(y), progress = function(i, n) NULL, hist = cbind(y)) {
   ends <- rev(seq(last - 1, by = -every, length.out = n_origins))
   ends <- ends[ends >= window]
   if (!length(ends)) stop("The series is too short for this window. Use a shorter fitting window.")
@@ -89,7 +89,7 @@ rolling <- function(time, y, freq, models, window, h, n_origins = 12, every = 1,
   for (i in seq_along(ends)) {
     progress(i, length(ends))
     e <- ends[i]; idx <- (e - window + 1):e
-    fits <- run_models(models, y[idx], h, freq, o, time[idx])
+    fits <- run_models(models, y[idx], h, freq, o, time[idx], hist[seq_len(e), , drop = FALSE])
     out[[i]] <- to_long(fits, series, time[e], freq)
     bad <- Filter(function(f) !is.null(f$error), fits)
     if (length(bad)) fails[[i]] <- data.frame(model = names(bad), origin_date = fmt_time(time[e]), reason = vapply(bad, `[[`, "", "error"))

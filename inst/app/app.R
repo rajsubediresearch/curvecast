@@ -64,8 +64,9 @@ s_opt <- prerender(tagList(
 s_opt <- prerender(accordion(open = FALSE, accordion_panel("Model options", s_opt)))
 s_mod <- prerender(tagList(
   h2(class = "step", "3. Models"),
-  checkboxGroupInput("models", "Statistical models", CHOICES, setdiff(CHOICES, "Prophet"), inline = TRUE),
-  checkboxGroupInput("growth", "Growth curves", stats::setNames(c(names(GROWTH), "Multi-wave"), c(names(GROWTH), "Multi-wave (1 to 4 waves)")), c("Richards", "Gompertz", "Gen. logistic", "Multi-wave"), inline = TRUE),
+  checkboxGroupInput("models", "Statistical models", CHOICES, setdiff(CHOICES, c("Prophet", "GLM")), inline = TRUE),
+  checkboxGroupInput("growth", "Growth curves", stats::setNames(c(names(GROWTH), "Multi-wave"), c(names(GROWTH), "Multi-wave (1 to 4 waves)")), c("Richards", "Multi-wave"), inline = TRUE),
+  checkboxGroupInput("learn", "Learning models (use all earlier data, not only the window)", LEARN, LEARN, inline = TRUE),
   checkboxInput("ens", "Ensemble of the chosen models", TRUE),
   uiOutput("season_ui"), s_opt))
 side <- sidebar(width = 340, s_data, s_win, s_mod, div(class = "runbar", uiOutput("stale"), actionButton("run", "Run forecast", class = "btn-primary w-100")))
@@ -92,6 +93,7 @@ ev_set <- tagList(
     selectInput("ev_end", "Ending at", c("The end of the data" = "end", "The date chosen on the left" = "origin"), width = "100%"),
     fileInput("ext", "Forecasts made elsewhere (optional)", multiple = TRUE, accept = ".csv", placeholder = "CSV files")),
   checkboxInput("stack", "Also try a stacked ensemble (in our tests it was less steady than the weighted one)", FALSE, width = "100%"),
+  checkboxInput("conf", "Correct the intervals from each model's past errors (conformal)", FALSE, width = "100%"),
   checkboxInput("log_score", "Score on the log scale (weighs small and large outbreaks alike)", FALSE, width = "100%"),
   actionButton("run_ev", "Run evaluation", class = "btn-primary"))
 ev_set <- prerender(ev_set)
@@ -203,10 +205,10 @@ server <- function(input, output, session) {
     o <- match(input$origin, fmt_time(d$time)); w <- input$window; h <- input$h
     validate(need(isTRUE(w >= 8 && w == round(w)), "Points to fit must be a whole number, 8 or more."),
              need(isTRUE(h >= 1 && h <= 60 && h == round(h)), "Points ahead must be a whole number from 1 to 60."),
-             need(length(c(input$models, input$growth)) > 0, "Choose at least one model."),
+             need(length(c(input$models, input$growth, input$learn)) > 0, "Choose at least one model."),
              need(w <= o, paste0("Only ", o, " points are available up to ", input$origin, ". Lower 'Points to fit' or pick a later date.")))
     int <- function(x, lo, hi, default) if (isTRUE(is.finite(x))) min(max(round(x), lo), hi) else default
-    list(d = d, series = input$series, y = d$y[[input$series]], origin = o, window = w, h = h, models = c(input$models, input$growth, if (isTRUE(input$ens)) "Ensemble"),
+    list(d = d, series = input$series, y = d$y[[input$series]], origin = o, window = w, h = h, models = c(input$models, input$growth, setdiff(input$learn, if (length(d$y) < 2) "VAR lasso"), if (isTRUE(input$ens)) "Ensemble"),
          o = modifyList(default_options(), list(family = input$family, degree = as.numeric(input$degree), k = int(input$k, 3, 60, NA), gam_end = input$gam_end,
            transform = input$transform, max_p = int(input$max_p, 0, 10, 5), max_q = int(input$max_q, 0, 10, 5), max_d = int(input$max_d, 0, 2, 2),
            B = int(input$B, 20, 500, 100), season = isTRUE(input$season) && FREQ_SEASON[[d$freq]] > 1, ensemble = input$ensemble)))
@@ -217,8 +219,8 @@ server <- function(input, output, session) {
   same <- function(a, b) { k <- c("d", "series", "window", "h", "models", "o"); identical(a[k], b[k]) }      # everything but the date
   go <- function(s, tell = FALSE) off_stack(function() withProgress(message = "Fitting the models", value = 0.4, {
     idx <- (s$origin - s$window + 1):s$origin; e <- isolate(ev())
-    fits <- run_models(s$models, s$y[idx], s$h, s$d$freq, s$o, s$d$time[idx])
-    if (isolate(learned()) && !is.null(e) && same(e$s, s)) fits <- tryCatch({ f <- combine_learned(fits, e$forecasts, s$d$time, s$y, s$origin, e$which); if (tell) showNotification("Added to the Forecast page.", type = "message"); f },
+    fits <- run_models(s$models, s$y[idx], s$h, s$d$freq, s$o, s$d$time[idx], all_series(s$d, s$series)[seq_len(s$origin), , drop = FALSE])
+    if (isolate(learned()) && !is.null(e) && same(e$s, s)) fits <- tryCatch({ f <- if (length(e$which)) combine_learned(fits, e$raw, s$d$time, s$y, s$origin, e$which) else fits; if (e$conf) f <- calibrate(e$raw, s$d$time, s$y, f, s$origin); if (tell) showNotification("Added to the Forecast page.", type = "message"); f },
       error = function(err) { learned(FALSE); showNotification(paste("The weighted ensemble", conditionMessage(err)), type = "warning", duration = 12); fits })
     res(list(s = s, idx = idx, fits = fits, ok = Filter(function(f) is.null(f$error), fits)))
   }))
@@ -274,14 +276,15 @@ server <- function(input, output, session) {
   observeEvent(input$run_ev, {
     s <- tryCatch({ s <- setup(); validate(need(isTRUE(input$n_origins >= 2 && input$n_origins <= 100 && input$every >= 1), "Use 2 to 100 past dates, at least 1 point apart.")); s }, error = conditionMessage)
     if (!is.list(s)) { if (nzchar(s)) showNotification(s, type = "error"); return() }
-    n0 <- round(input$n_origins); by <- round(input$every); up <- input$ext; stack <- isTRUE(input$stack)
+    n0 <- round(input$n_origins); by <- round(input$every); up <- input$ext; stack <- isTRUE(input$stack); conf <- isTRUE(input$conf)
     last <- if (input$ev_end == "origin") min(s$origin + 1, length(s$y)) else length(s$y)
     off_stack(function() {
       out <- withProgress(message = "Re-forecasting the past", value = 0, tryCatch({
-        r <- rolling(s$d$time, s$y, s$d$freq, union("Baseline", s$models), s$window, s$h, n0, by, modifyList(s$o, list(nsim = 1500, B = min(s$o$B, 50))), s$series, last = last,
+        r <- rolling(s$d$time, s$y, s$d$freq, union("Baseline", s$models), s$window, s$h, n0, by, modifyList(s$o, list(nsim = 1500, B = min(s$o$B, 50))), s$series, hist = all_series(s$d, s$series), last = last,
                      progress = function(i, n) setProgress(i / n, detail = paste(i, "of", n)))
         r$which <- if ("Ensemble" %in% s$models) c("Weighted ensemble", if (stack) "Stacked ensemble")
-        r$forecasts <- add_learned(r$forecasts, s$d$time, s$y, r$which); r$every <- by
+        r$raw <- add_learned(r$forecasts, s$d$time, s$y, r$which); r$every <- by; r$conf <- conf
+        r$forecasts <- if (conf) calibrate(r$raw, s$d$time, s$y) else r$raw
         if (!is.null(up)) r$forecasts <- rbind(r$forecasts, do.call(rbind, Map(read_external, up$datapath, up$name, MoreArgs = list(series = s$series, freq = s$d$freq))))
         r$s <- s; r$asked <- n0; r$got <- length(unique(r$forecasts$origin_date)); r
       }, error = function(e) { showNotification(conditionMessage(e), type = "error", duration = 12); NULL }))
@@ -301,9 +304,9 @@ server <- function(input, output, session) {
     tagList(uiOutput("ev_head"),
       card(card_header(class = "d-flex justify-content-between align-items-center flex-wrap gap-2", "Scores", div(class = "d-flex gap-2", download_btn("dl_sum", "Table"), download_btn("dl_sc", "Every score"), download_btn("dl_ev", "Forecasts"))),
         div(class = "table-responsive", uiOutput("ev_table")), small("WIS (weighted interval score) rewards forecasts that are both close and honest about uncertainty; lower is better. 'Against baseline' below 1 beats assuming nothing changes. Good intervals hold about 50% and 95% of observations.")),
-      layout_columns(col_widths = breakpoints(sm = 12, xl = if (length(e$which)) c(7, 5) else 12),
+      layout_columns(col_widths = breakpoints(sm = 12, xl = if (length(e$which) || e$conf) c(7, 5) else 12),
         card(card_header("Is the difference real?"), selectInput("dm_ref", "Compare every model with", unique(e$forecasts$model), if ("Baseline" %in% e$forecasts$model) "Baseline", width = "240px"), uiOutput("dm")),
-        if (length(e$which)) card(card_header(class = "d-flex justify-content-between align-items-center", "What the weighted ensemble learned", actionButton("use_w", "Use in the forecast", class = "btn-sm btn-outline-secondary")), uiOutput("weights"))),
+        if (length(e$which) || e$conf) card(card_header(class = "d-flex justify-content-between align-items-center", "What was learned from past dates", actionButton("use_w", "Use in the forecast", class = "btn-sm btn-outline-secondary")), uiOutput("weights"))),
       layout_columns(col_widths = breakpoints(sm = 12, xl = c(6, 6)),
         card(card_header("Where the score comes from"), imageOutput("p_wis", height = "340px")),
         card(card_header("Score by horizon"), imageOutput("p_hor", height = "340px"))),
@@ -334,12 +337,12 @@ server <- function(input, output, session) {
     tagList(div(class = "table-responsive", HTML(html_table(t, names(t)[-1], TRUE))),
       small(paste0("Below zero: better than ", a$ref, ". "), if (enough) paste0("Diebold-Mariano test over ", attr(d, "n"), " past dates, adjusted for overlapping forecasts. If the interval includes zero, chance could explain the difference. With many models, a small p-value or two can also be chance.") else
         paste0("No test: it needs at least ", attr(d, "need"), " past dates at this horizon, and there are ", attr(d, "n"), ". With fewer it would raise false alarms."))) })
-  html_out("weights", function() list(e = req(ev()), d = dat(), o = match(input$origin, fmt_time(dat()$time))), function(a) { e <- a$e; f <- e$forecasts; if (is.na(a$o) || !identical(a$d, e$s$d)) return(small("The data changed. Run the evaluation again."))
+  html_out("weights", function() list(e = req(ev()), d = dat(), o = match(input$origin, fmt_time(dat()$time))), function(a) { e <- a$e; f <- e$raw; note <- if (e$conf) p("Intervals are corrected from each model's past errors, once at least 3 past dates have outcomes."); if (!length(e$which)) return(note); if (is.na(a$o) || !identical(a$d, e$s$d)) return(small("The data changed. Run the evaluation again."))
     m <- setdiff(unique(f$model[f$model %in% MODELS]), c("Baseline", "Ensemble")); if (length(m) < 2) return(small("It needs at least two models besides the baseline."))
     w <- weights_at(f, e$s$d$time, e$s$y, a$o, m); i <- order(-w$w[, 1]); t <- data.frame(Model = m[i], apply(w$w[i, e$which, drop = FALSE], 2, function(v) paste0(round(100 * v), "%")), check.names = FALSE)
     names(t) <- c("Model", sub(" ensemble", "", e$which))
     tagList(if (w$n < MIN_PAST) alert("warning", sprintf("There is too little to learn from: %d of these past dates had outcomes by %s, the date chosen on the left. To use dates before it, set 'Ending at' to that date and run again.", w$n, fmt_time(e$s$d$time[a$o]))) else
-      tagList(HTML(html_table(t, names(t)[-1], TRUE)), small(sprintf("Weights for a forecast made on %s, from %d past dates whose outcomes were known by then. Models that scored better count for more, and weights stay close to equal while there are few dates.", fmt_time(e$s$d$time[a$o]), w$n)))) })
+      tagList(HTML(html_table(t, names(t)[-1], TRUE)), note, small(sprintf("Weights for a forecast made on %s, from %d past dates whose outcomes were known by then. Models that scored better count for more, and weights stay close to equal while there are few dates.", fmt_time(e$s$d$time[a$o]), w$n)))) })
   observeEvent(input$use_w, { s <- tryCatch(setup(), error = conditionMessage); if (!is.list(s)) return(showNotification(s, type = "error"))
     if (!same(s, ev()$s)) return(showNotification("The settings on the left changed since this evaluation. Run it again first.", type = "warning", duration = 10))
     learned(TRUE); go(s, TRUE) })
