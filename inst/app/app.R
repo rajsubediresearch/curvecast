@@ -41,7 +41,7 @@ s_data <- prerender(tagList(
   conditionalPanel("input.example == 'own'",
     fileInput("file", NULL, accept = c(".csv", ".txt", ".tsv"), placeholder = "CSV file"),
     small("First column: dates, years or 1, 2, 3. Then one column per place. A long table (date, place, count) also works.")),
-  uiOutput("about"), selectInput("series", "Series", NULL), uiOutput("notes"), actionLink("preview", "Preview the data")))
+  uiOutput("about"), selectInput("series", "Series", NULL), uiOutput("notes"), actionLink("preview", "Preview the data", class = "d-inline-block mb-3")))
 s_win <- prerender(tagList(
   h2(class = "step", "2. What to forecast"),
   selectizeInput("origin", "Last date the models may see", NULL),
@@ -90,6 +90,7 @@ ev_set <- tagList(
     numericInput("n_origins", "Past dates", 12, 2, 100), numericInput("every", "Points apart", 1, 1, 60),
     selectInput("ev_end", "Ending at", c("The end of the data" = "end", "The date chosen on the left" = "origin"), width = "100%"),
     fileInput("ext", "Forecasts made elsewhere (optional)", multiple = TRUE, accept = ".csv", placeholder = "CSV files")),
+  checkboxInput("stack", "Also try a stacked ensemble (in our tests it was less steady than the weighted one)", FALSE, width = "100%"),
   checkboxInput("log_score", "Score on the log scale (weighs small and large outbreaks alike)", FALSE, width = "100%"),
   actionButton("run_ev", "Run evaluation", class = "btn-primary"))
 ev_set <- prerender(ev_set)
@@ -211,9 +212,13 @@ server <- function(input, output, session) {
   })
 
   res <- reactiveVal(NULL); first <- reactiveVal(TRUE)
-  go <- function(s) off_stack(function() withProgress(message = "Fitting the models", value = 0.4, {
-    idx <- (s$origin - s$window + 1):s$origin
+  learned <- reactiveVal(FALSE)      # has "Use in the forecast" been pressed?
+  same <- function(a, b) { k <- c("d", "series", "window", "h", "models", "o"); identical(a[k], b[k]) }      # everything but the date
+  go <- function(s, tell = FALSE) off_stack(function() withProgress(message = "Fitting the models", value = 0.4, {
+    idx <- (s$origin - s$window + 1):s$origin; e <- isolate(ev())
     fits <- run_models(s$models, s$y[idx], s$h, s$d$freq, s$o, s$d$time[idx])
+    if (isolate(learned()) && !is.null(e) && same(e$s, s)) fits <- tryCatch({ f <- combine_learned(fits, e$forecasts, s$d$time, s$y, s$origin, e$which); if (tell) showNotification("Added to the Forecast page.", type = "message"); f },
+      error = function(err) { learned(FALSE); showNotification(paste("The weighted ensemble", conditionMessage(err)), type = "warning", duration = 12); fits })
     res(list(s = s, idx = idx, fits = fits, ok = Filter(function(f) is.null(f$error), fits)))
   }))
   observeEvent(input$run, { s <- tryCatch(setup(), error = conditionMessage); if (is.list(s)) go(s) else if (nzchar(s)) showNotification(s, type = "error") })
@@ -264,16 +269,18 @@ server <- function(input, output, session) {
   observeEvent(input$run_ev, {
     s <- tryCatch({ s <- setup(); validate(need(isTRUE(input$n_origins >= 2 && input$n_origins <= 100 && input$every >= 1), "Use 2 to 100 past dates, at least 1 point apart.")); s }, error = conditionMessage)
     if (!is.list(s)) { if (nzchar(s)) showNotification(s, type = "error"); return() }
-    n0 <- round(input$n_origins); by <- round(input$every); up <- input$ext
+    n0 <- round(input$n_origins); by <- round(input$every); up <- input$ext; stack <- isTRUE(input$stack)
     last <- if (input$ev_end == "origin") min(s$origin + 1, length(s$y)) else length(s$y)
     off_stack(function() {
       out <- withProgress(message = "Re-forecasting the past", value = 0, tryCatch({
         r <- rolling(s$d$time, s$y, s$d$freq, union("Baseline", s$models), s$window, s$h, n0, by, modifyList(s$o, list(nsim = 1500, B = min(s$o$B, 50))), s$series, last = last,
                      progress = function(i, n) setProgress(i / n, detail = paste(i, "of", n)))
+        r$which <- if ("Ensemble" %in% s$models) c("Weighted ensemble", if (stack) "Stacked ensemble")
+        r$forecasts <- add_learned(r$forecasts, s$d$time, s$y, r$which); r$every <- by
         if (!is.null(up)) r$forecasts <- rbind(r$forecasts, do.call(rbind, Map(read_external, up$datapath, up$name, MoreArgs = list(series = s$series, freq = s$d$freq))))
         r$s <- s; r$asked <- n0; r$got <- length(unique(r$forecasts$origin_date)); r
       }, error = function(e) { showNotification(conditionMessage(e), type = "error", duration = 12); NULL }))
-      if (!is.null(out)) ev(out)
+      if (!is.null(out)) { learned(FALSE); ev(out) }
     })
   })
   # Scores and every summary of them, worked out once; $msg if not possible
@@ -281,7 +288,7 @@ server <- function(input, output, session) {
     all <- score_long(e$forecasts, e$s$d$time, e$s$y, x$log); if (is.null(all)) stop("None of the target dates have data yet.")
     s <- common_tasks(all); if (!nrow(s)) stop("The models have no dates and horizons in common, so they cannot be compared. Check the dates in the uploaded files, or run more past dates.")
     f <- e$forecasts[paste(e$forecasts$origin_date, e$forecasts$horizon) %in% paste(s$origin_date, s$horizon), ]
-    list(e = e, s = s, levels = attr(all, "levels"), sum = summarise_scores(s), by_h = summarise_scores(s, "horizon"), f = f, cover = coverage_curve(f, e$s$d$time, e$s$y))
+    list(e = e, s = s, levels = attr(all, "levels"), sum = summarise_scores(s), by_h = summarise_scores(s, "horizon"), f = f, cover = coverage_curve(f, e$s$d$time, e$s$y), quant = quantile_curve(f, e$s$d$time, e$s$y))
   }, error = function(err) list(msg = conditionMessage(err))))
   sc <- reactive({ x <- sco(); validate(need(is.null(x$msg), x$msg)); x })
 
@@ -289,17 +296,21 @@ server <- function(input, output, session) {
     tagList(uiOutput("ev_head"),
       card(card_header(class = "d-flex justify-content-between align-items-center flex-wrap gap-2", "Scores", div(class = "d-flex gap-2", download_btn("dl_sum", "Table"), download_btn("dl_sc", "Every score"), download_btn("dl_ev", "Forecasts"))),
         div(class = "table-responsive", uiOutput("ev_table")), small("WIS (weighted interval score) rewards forecasts that are both close and honest about uncertainty; lower is better. 'Against baseline' below 1 beats assuming nothing changes. Good intervals hold about 50% and 95% of observations.")),
+      layout_columns(col_widths = breakpoints(sm = 12, xl = if (length(e$which)) c(7, 5) else 12),
+        card(card_header("Is the difference real?"), selectInput("dm_ref", "Compare every model with", unique(e$forecasts$model), if ("Baseline" %in% e$forecasts$model) "Baseline", width = "240px"), uiOutput("dm")),
+        if (length(e$which)) card(card_header(class = "d-flex justify-content-between align-items-center", "What the weighted ensemble learned", actionButton("use_w", "Use in the forecast", class = "btn-sm btn-outline-secondary")), uiOutput("weights"))),
       layout_columns(col_widths = breakpoints(sm = 12, xl = c(6, 6)),
         card(card_header("Where the score comes from"), imageOutput("p_wis", height = "340px")),
         card(card_header("Score by horizon"), imageOutput("p_hor", height = "340px"))),
       layout_columns(col_widths = breakpoints(sm = 12, xl = c(6, 6)),
-        card(card_header("Are the intervals honest?"), imageOutput("p_cov", height = "380px"), small("On the dashed line, intervals hold as many observations as they claim. Below it, the model is overconfident.")),
-        card(card_header("Forecasts against what happened"), selectInput("p_h", "Horizon", seq_len(e$s$h), width = "140px"), imageOutput("p_roll", height = "560px"), small("Dots: middle forecast. Bars: 95% interval. Black line: observed."))))
+        card(card_header("Are the forecasts honest?"), radioButtons("cov_kind", NULL, c("Intervals" = "i", "Too high or too low" = "q"), inline = TRUE), imageOutput("p_cov", height = "380px"), uiOutput("cov_note")),
+        card(card_header("Forecasts against what happened"), selectInput("p_h", "Horizon", seq_len(e$s$h), width = "140px"), imageOutput("p_roll", height = "auto"), small("Dots: middle forecast. Bars: 95% interval. Black line: observed."))))
   })
   html_out("ev_head", sc, function(x) { e <- x$e; s <- x$s; b <- x$sum[1, ]; n <- length(unique(s$origin_date)); lv <- x$levels
     msg <- if (b$model == "Baseline") "No model beat the baseline here. Assuming nothing changes was the best forecast."
       else paste0(b$model, " scored best", if (is.finite(b$rel_wis)) sprintf(", %d%% better than the baseline", round(100 * (1 - b$rel_wis))), ".")
-    tagList(alert("info", strong(msg), sprintf(" Based on %d past dates and %d date-horizon pairs that every model forecast.", n, b$n), if (n < 8) " That is few; treat the ranking as tentative."),
+    p <- if ("Baseline" %in% s$model && b$model != "Baseline") { d <- dm_test(s, every = e$every); d$p[d$model == b$model] } else NA
+    tagList(alert("info", strong(msg), sprintf(" Based on %d past dates and %d date-horizon pairs that every model forecast.", n, b$n), if (!is.na(p) && p >= 0.05) " The test below cannot rule out chance.", if (n < 8) " That is few; treat the ranking as tentative."),
       if (e$got < e$asked) alert("warning", sprintf("Only %d of the %d past dates have enough earlier data for a window of %d.", e$got, e$asked, e$s$window)),
       if (length(lv) < length(QL)) alert("info", sprintf("All models are scored on the %d quantiles that the uploaded forecasts also have.", length(lv))),
       if (!is.null(e$failures)) { t <- table(e$failures$model); alert("warning", "Some fits failed: ", paste0(names(t), " (", t, ")", collapse = ", "), ". Those dates are left out for every model.") }) })
@@ -309,17 +320,35 @@ server <- function(input, output, session) {
     html_table(d, names(d)[-1], TRUE) })
   plot_out("p_wis", sc, function(x, w) plot_wis(x$sum), 340)
   plot_out("p_hor", sc, function(x, w) plot_horizon(x$by_h, x$e$s$d$freq), 340)
-  plot_out("p_cov", sc, function(x, w) plot_coverage(x$cover), 380)
+  plot_out("p_cov", function() list(x = sc(), q = identical(input$cov_kind, "q")), function(a, w) if (a$q) plot_coverage(a$x$quant, c("Quantile of the forecast", "Observations below it")) else plot_coverage(a$x$cover), 380)
+  output$cov_note <- renderUI(small(if (identical(input$cov_kind, "q")) "On the dashed line is right. A model above it forecasts too high, below it too low. An S shape means intervals that are too narrow or too wide." else
+    "On the dashed line, intervals hold as many observations as they claim. Below it, the model is overconfident."))
+  html_out("dm", function() list(x = sc(), ref = req(input$dm_ref)), function(a) { if (!a$ref %in% a$x$s$model) return(""); d <- dm_test(a$x$s, a$ref, a$x$e$every)
+    t <- data.frame(Model = d$model, `WIS difference` = nice(d$diff)); names(t)[2] <- "WIS difference"; enough <- !anyNA(d$p)
+    if (enough) { t$`95% interval` <- paste(nice(d$lower), "to", nice(d$upper)); t$p <- ifelse(d$p < 0.001, "< 0.001", sprintf("%.3f", d$p)) }
+    tagList(div(class = "table-responsive", HTML(html_table(t, names(t)[-1], TRUE))),
+      small(paste0("Below zero: better than ", a$ref, ". "), if (enough) paste0("Diebold-Mariano test over ", attr(d, "n"), " past dates, adjusted for overlapping forecasts. If the interval includes zero, chance could explain the difference. With many models, a small p-value or two can also be chance.") else
+        paste0("No test: it needs at least ", attr(d, "need"), " past dates at this horizon, and there are ", attr(d, "n"), ". With fewer it would raise false alarms."))) })
+  html_out("weights", function() list(e = req(ev()), d = dat(), o = match(input$origin, fmt_time(dat()$time))), function(a) { e <- a$e; f <- e$forecasts; if (is.na(a$o) || !identical(a$d, e$s$d)) return(small("The data changed. Run the evaluation again."))
+    m <- setdiff(unique(f$model[f$model %in% MODELS]), c("Baseline", "Ensemble")); if (length(m) < 2) return(small("It needs at least two models besides the baseline."))
+    w <- weights_at(f, e$s$d$time, e$s$y, a$o, m); i <- order(-w$w[, 1]); t <- data.frame(Model = m[i], apply(w$w[i, e$which, drop = FALSE], 2, function(v) paste0(round(100 * v), "%")), check.names = FALSE)
+    names(t) <- c("Model", sub(" ensemble", "", e$which))
+    tagList(if (w$n < MIN_PAST) alert("warning", sprintf("There is too little to learn from: %d of these past dates had outcomes by %s, the date chosen on the left. To use dates before it, set 'Ending at' to that date and run again.", w$n, fmt_time(e$s$d$time[a$o]))) else
+      tagList(HTML(html_table(t, names(t)[-1], TRUE)), small(sprintf("Weights for a forecast made on %s, from %d past dates whose outcomes were known by then. Models that scored better count for more, and weights stay close to equal while there are few dates.", fmt_time(e$s$d$time[a$o]), w$n)))) })
+  observeEvent(input$use_w, { s <- tryCatch(setup(), error = conditionMessage); if (!is.list(s)) return(showNotification(s, type = "error"))
+    if (!same(s, ev()$s)) return(showNotification("The settings on the left changed since this evaluation. Run it again first.", type = "warning", duration = 10))
+    learned(TRUE); go(s, TRUE) })
   plot_out("p_roll", function() { x <- sc(); req(input$p_h); validate(need(any(x$f$horizon == input$p_h), "No forecasts at this horizon.")); list(x = x, h = as.numeric(input$p_h)) },
-           function(a, w) { s <- a$x$e$s; plot_rolling(a$x$f, s$d$time, s$y, s$series, a$h, if (w < 330) 1 else 2) }, 560)
+           function(a, w) { s <- a$x$e$s; plot_rolling(a$x$f, s$d$time, s$y, s$series, a$h, if (w < 330) 1 else 2) },
+           function(a, w) max(480, 60 + 120 * ceiling(length(unique(a$x$f$model)) / if (w < 330) 1 else 2)))
   wcsv <- function(x) function(file) utils::write.csv(x(), file, row.names = FALSE)
   output$dl_sum <- downloadHandler("scores.csv", wcsv(function() sc()$sum))
   output$dl_sc <- downloadHandler("scores-by-date.csv", wcsv(function() sc()$s))
   output$dl_ev <- downloadHandler("past-forecasts.csv", wcsv(function() ev()$forecasts))
 
   # ---- check the fit
-  observeEvent(res(), { m <- setdiff(names(res()$ok), c("Baseline", "Ensemble")); updateSelectInput(session, "fit_model", choices = m, selected = if (isTRUE(input$fit_model %in% m)) input$fit_model else m[1]) })
-  fm <- reactive({ r <- R(); validate(need(length(setdiff(names(r$ok), c("Baseline", "Ensemble"))) > 0, "Run a model other than the baseline to check its fit.")); req(input$fit_model %in% names(r$ok)); r$ok[[input$fit_model]] })
+  observeEvent(res(), { m <- setdiff(names(res()$ok), c("Baseline", "Ensemble", LEARNED)); updateSelectInput(session, "fit_model", choices = m, selected = if (isTRUE(input$fit_model %in% m)) input$fit_model else m[1]) })
+  fm <- reactive({ r <- R(); validate(need(length(setdiff(names(r$ok), c("Baseline", "Ensemble", LEARNED))) > 0, "Run a model other than the baseline to check its fit.")); req(input$fit_model %in% names(r$ok)); r$ok[[input$fit_model]] })
   fr <- function() list(f = fm(), r = R())
   html_out("fit_verdict", fr, function(x) { f <- x$f; k <- residual_check(f, x$r$s$d$freq)
     tagList(p(strong(f$spec)), if (!is.null(k)) alert(if (k$p < 0.05) "warning" else "success", k$text, sprintf(" (Ljung-Box Q = %.1f, df = %d, p = %s)", k$stat, as.integer(k$df), if (k$p < 0.001) "< 0.001" else sprintf("%.3f", k$p)))) })
@@ -327,7 +356,7 @@ server <- function(input, output, session) {
   plot_out("resid_plot", fr, function(x, w) plot_resid(x$f, x$r$s$d$time[x$r$idx]), 250)
   plot_out("acf_plot", function() { f <- fm(); validate(need(stats::sd(f$resid, na.rm = TRUE) > 0, "The residuals do not vary.")); f }, function(f, w) plot_acf(f), 250)
   html_out("fit_table", good, function(r) { y <- r$s$y[r$idx]
-    d <- do.call(rbind, lapply(unname(r$ok[setdiff(names(r$ok), "Ensemble")]), function(f) data.frame(Model = f$model, Specification = f$spec, Parameters = if (is.na(f$k)) "" else sprintf("%.3g", f$k),
+    d <- do.call(rbind, lapply(unname(r$ok[setdiff(names(r$ok), c("Ensemble", LEARNED))]), function(f) data.frame(Model = f$model, Specification = f$spec, Parameters = if (is.na(f$k)) "" else sprintf("%.3g", f$k),
       AICc = if (is.na(f$aicc)) "" else sprintf("%.1f", f$aicc), `Mean absolute error in the window` = nice(mean(abs(y - f$fitted), na.rm = TRUE)), check.names = FALSE)))
     html_table(d, names(d)[3:5]) })
 }

@@ -24,6 +24,8 @@ Your data stay in this browser. Nothing is sent to a server.
 | Gen. logistic | Logistic with slower-than-exponential growth | Flexible, still fairly stable |
 | Gen. Richards | Both extensions | Most flexible; needs the most data |
 | Ensemble | Middle of the other models | Often the safest choice |
+| Weighted ensemble | The same, but models that forecast well before count for more | Needs a run on the Evaluate page |
+| Stacked ensemble | The average that would have worked best on past dates | Needs more past dates to be steady |
 
 **Growth curves** describe one wave that rises, peaks and ends. They suit an outbreak whose window starts near its beginning. They cannot foresee a second wave, and seasonal or endemic series with several waves are not their job. They need a window without missing values.
 
@@ -37,7 +39,19 @@ None of these models knows about immunity, contacts or interventions. They exten
 
 **Coverage** checks honesty. About 95% of observations should fall inside 95% intervals. Forecasts from neighbouring dates overlap, so with few dates coverage jumps around by chance.
 
+**Is the difference real?** One model can score better by luck. The Diebold-Mariano test asks whether the gap in WIS is larger than chance would give. Forecasts from neighbouring dates share outcomes, so they are not independent evidence. The usual version of the test ignores much of this when there are few dates: in our simulations with 12 dates and 4 steps ahead it called equal models different 16 to 19% of the time instead of 5%. The app uses a version built for few dates, which did so about 6 to 7% of the time. It needs at least 12 past dates, and three times the number of steps ahead. A large p-value does not show that two models are equally good; often there are just too few dates to tell.
+
+**Too high or too low** shows, for every quantile, the share of observations that fell below it. Above the dashed line the forecasts run too high, below it too low.
+
 A good fit to the past does not mean a good forecast. A model can follow every wiggle in the window and still miss next week.
+
+## Ensembles that learn
+
+Run an evaluation with the ensemble ticked, and the app also scores a **weighted ensemble**. At each past date it looks only at forecasts whose outcomes were already known, gives each model a weight proportional to 1 / WIS, and takes the weighted median. Weights start equal and move away from equal slowly, because a few dates say little. Press **Use in the forecast** to add it to the Forecast page.
+
+It uses a median because one model that goes wrong badly can ruin an average. We tried it on 35 real series (influenza, COVID-19, measles, mpox, Ebola and dengue, 4 steps ahead): compared with the plain median ensemble its WIS was 2.5% lower on average and lower in 63% of the series, but 25% higher in the worst one. Expect a small gain, not a large one.
+
+The **stacked ensemble** searches for the weights whose average would have scored best. It first pulls in models that are more than twice, or less than half, the middle one. On the same series it did no better than the plain median on average.
 
 ## How the intervals are made
 
@@ -82,6 +96,8 @@ Recent counts are provisional. The CDC data are free on CDC's website, and using
 
 ## References
 
+* Coroneo L, Iacone F. Comparing predictive accuracy in small samples using fixed-smoothing asymptotics. *J Appl Econometrics* 2020;35:391-409. [doi:10.1002/jae.2756](https://doi.org/10.1002/jae.2756)
+* Lazarus E, Lewis DJ, Stock JH, Watson MW. HAR inference: recommendations for practice. *J Bus Econ Stat* 2018;36:541-559. [doi:10.1080/07350015.2018.1506926](https://doi.org/10.1080/07350015.2018.1506926)
 * Chowell G, Bleichrodt A, Dahal S, et al. GrowthPredict: a toolbox and tutorial-based primer for fitting and forecasting growth trajectories using phenomenological growth models. *Sci Rep* 2024;14:1630. [doi:10.1038/s41598-024-51852-8](https://doi.org/10.1038/s41598-024-51852-8)
 * Bracher J, Ray EL, Gneiting T, Reich NG. Evaluating epidemic forecasts in an interval format. *PLoS Comput Biol* 2021;17(2):e1008618. [doi:10.1371/journal.pcbi.1008618](https://doi.org/10.1371/journal.pcbi.1008618)
 * Clarke J, Lim A, Gupte P, Pigott DM, van Panhuis WG, Brady OJ. A global dataset of publicly available dengue case count data. *Sci Data* 2024;11:296. [doi:10.1038/s41597-024-03120-7](https://doi.org/10.1038/s41597-024-03120-7)

@@ -1,6 +1,6 @@
 \name{curvecast}
 \alias{curvecast}\alias{run_app}\alias{read_series}\alias{default_options}\alias{fit_model}\alias{run_models}\alias{rolling}
-\alias{to_long}\alias{score_long}\alias{common_tasks}\alias{summarise_scores}\alias{plot_forecast}\alias{MODELS}
+\alias{to_long}\alias{score_long}\alias{common_tasks}\alias{summarise_scores}\alias{plot_forecast}\alias{MODELS}\alias{add_learned}\alias{combine_learned}\alias{dm_test}
 \title{Forecast any time series with many models}
 \description{\code{run_app()} opens the app. The other functions do the same work from R.}
 \usage{
@@ -15,6 +15,9 @@ to_long(fits, series, origin, freq)
 score_long(fc, time, y, log_scale = FALSE)
 common_tasks(s)
 summarise_scores(s, by = NULL)
+add_learned(fc, time, y, which)
+combine_learned(fits, fc, time, y, origin, which)
+dm_test(s, ref = "Baseline", every = 1)
 plot_forecast(fits, time, y, origin, window, h, freq, name, log = FALSE, narrow = FALSE)
 MODELS
 }
@@ -32,7 +35,9 @@ MODELS
 \item{series, name}{Name of the series.}
 \item{progress}{Called after each date with its number and the total.}
 \item{fits}{Result of \code{run_models}.}
-\item{origin}{Last date used (\code{to_long}) or its row (\code{plot_forecast}).}
+\item{origin}{Last date used (\code{to_long}) or its row (\code{plot_forecast}, \code{combine_learned}).}
+\item{which}{"Weighted ensemble", "Stacked ensemble" or both (the default).}
+\item{ref}{Model to compare the others with.}
 \item{fc}{Forecasts from \code{to_long} or \code{rolling()$forecasts}.}
 \item{log_scale, log}{Score or plot on the log scale.}
 \item{s}{Scores from \code{score_long}.}
@@ -40,7 +45,9 @@ MODELS
 \item{narrow}{One panel per row.}
 }
 \value{\code{fit_model} returns a list with \code{q}, a matrix of 23 predictive quantiles (columns) for each step ahead (rows), the fitted values,
-residuals and facts about the fit, or \code{error}. \code{run_models} returns one such list per model.}
+residuals and facts about the fit, or \code{error}. \code{run_models} returns one such list per model.
+\code{add_learned} adds ensembles whose weights come only from outcomes known at each date; \code{combine_learned} does so for a new forecast.
+\code{dm_test} gives the mean difference in WIS from \code{ref}, its 95\% interval and p-value, or \code{NA} with too few dates.}
 \examples{
 y <- c(3, 5, 9, 14, 30, 41, 66, 90, 102, 131, 120, 118, 84, 70)
 f <- run_models(c("Baseline", "Gompertz", "GLM", "Ensemble"), y, h = 4, freq = "week")

@@ -127,7 +127,7 @@ read_external <- function(path, name, series, freq) {
   per <- c(day = 1, week = 7, month = 30.44, quarter = 91.3, year = if (inherits(a, "Date")) 365.25 else 1, index = 1)[[freq]]
   d$horizon <- ceiling(as.numeric(b - a) / per - 0.1)
   d <- d[d$horizon >= 1, ]
-  d$model <- ifelse(d$model %in% MODELS, paste(d$model, "(uploaded)"), d$model)
+  d$model <- ifelse(d$model %in% c(MODELS, LEARNED), paste(d$model, "(uploaded)"), d$model)
   data.frame(model = d$model, series = series, origin_date = d$origin_date, horizon = d$horizon,
              target_end_date = d$target_end_date, output_type = "quantile", output_type_id = d$output_type_id, value = d$value)
 }

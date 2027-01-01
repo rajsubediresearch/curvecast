@@ -113,4 +113,25 @@ write.csv(data.frame(Date = c("2025-01-04", "2025-01-11", "2025-01-18"), data = 
 ex <- read_external(f2, basename(f2), "Series", "week"); check("one-file-per-forecast layout loads", nrow(ex) == 6 && all(ex$horizon %in% 1:2))
 check("mixed quantile sets are scored on shared levels", { ex$model <- "Other"; z <- rbind(ro$forecasts, transform(ex, origin_date = fmt_time(tm[21]), target_end_date = fmt_time(tm[21 + horizon]))); identical(attr(score_long(z, tm, y), "levels"), c(0.025, 0.5, 0.975)) })
 
+# ---- learned ensembles and the test between models
+check("equal weights give the ordinary median", { x <- rnorm(6); abs(wmedian(x, rep(1/6, 6)) - median(x)) < 1e-12 && abs(wmedian(1:5, rep(.2, 5)) - 3) < 1e-12 })
+set.seed(8); obs <- rpois(60, 50); base <- outer(rep(1, 60), qnorm(QL, 50, 7)); arr <- simplify2array(list(base, base + 15, base * 1.3))
+check("the better model gets more weight, and weights add up to 1", all(sapply(names(LEARNED), function(m) { w <- learn_weights(arr, QL, obs, 15, m); which.max(w) == 1 && abs(sum(w) - 1) < 1e-9 && all(w > 0) })))
+check("equal weights while there are few past dates", all(learn_weights(arr, QL, obs, 2, "score") == 1/3))
+check("stacking finds the best average", { w <- learn_weights(arr, QL, obs, 15, "stack", 0); L <- limit(arr); s <- function(v) pinball(matrix(matrix(L, ncol = 3) %*% v, 60), QL, obs); g <- expand.grid(a = seq(0, 1, .05), b = seq(0, 1, .05)); g <- g[g$a + g$b <= 1, ]
+  s(w) <= min(apply(g, 1, function(v) s(c(v, 1 - sum(v))))) * 1.001 })
+check("one runaway member does not move the learned ensembles far", { a <- arr; a[, , 3] <- 1e6; all(mix(a, rep(1/3, 3), "score") < 100) && all(mix(a, rep(1/3, 3), "stack") < 130) })
+al <- add_learned(ro$forecasts, tm, y)
+check("learned ensembles forecast every date, quantiles ordered", { a <- al[al$model %in% LEARNED, ]; nrow(a) == 2 * sum(al$model == "GLM") && all(tapply(a$value[order(a$output_type_id)], paste(a$model, a$origin_date, a$horizon)[order(a$output_type_id)], function(v) all(diff(v) >= 0))) })
+check("weights never use outcomes after the forecast date", { y2 <- y; cut <- match(unique(al$origin_date)[4], fmt_time(tm)); y2[(cut + 1):40] <- 9999; b <- add_learned(ro$forecasts, tm, y2); i <- al$model %in% LEARNED & match(al$origin_date, fmt_time(tm)) <= cut; identical(al$value[i], b$value[i]) })
+fl <- run_models(c("Baseline", "GLM", "ETS", "Ensemble"), y[21:40], 3, "week", o); cl <- combine_learned(fl, ro$forecasts, tm, y, 40)
+check("a new forecast can use the learned weights", all(LEARNED %in% names(cl)) && grepl("6 past dates", cl[["Weighted ensemble"]]$note) && nchar(explain(cl[["Stacked ensemble"]], "week")) > 50)
+check("learned weights are refused without enough past dates", fails(combine_learned(fl, ro$forecasts, tm, y, 22), "at least 3"))
+S <- function(n, shift, h = 1) { o <- as.character(as.Date("2024-01-06") + 7 * seq_len(n)); rbind(data.frame(model = "A", origin_date = o, horizon = h, wis = rnorm(n, 10 + shift)), data.frame(model = "Baseline", origin_date = o, horizon = h, wis = rnorm(n, 10))) }
+set.seed(9); d <- dm_test(S(40, -2)); check("a clearly better model is found", d$p < 0.01 && d$upper < 0 && d$diff < -1.5)
+pv <- replicate(400, dm_test(S(20, 0))$p); check(sprintf("equal models are rarely called different: %.1f%%", 100 * mean(pv < .05)), mean(pv < .05) < 0.08)
+check("no test with too few dates", is.na(dm_test(S(11, -2))$p) && is.na(dm_test(S(20, -2, 8))$p) && !is.na(dm_test(S(24, -2, 8))$p))
+check("dates and years sort in time order", { s <- S(15, 0); i <- rep(seq_len(15), 2); s$origin_date <- as.character(2000 + i); a <- dm_test(s); identical(a, dm_test(s[sample(30), ])) })
+check("quantile curve of perfect forecasts is the diagonal", { k <- as.Date("2024-01-01") + 1:4000; v <- rnorm(4000); q <- data.frame(model = "A", target_end_date = rep(as.character(k), 3), output_type_id = rep(c(.1, .5, .9), each = 4000), value = rep(qnorm(c(.1, .5, .9)), each = 4000)); all(abs(quantile_curve(q, k, v)$actual - c(.1, .5, .9)) < .03) })
+
 cat("\n", n_ok, " passed, ", n_bad, " failed\n", sep = ""); if (n_bad) quit(status = 1)

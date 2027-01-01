@@ -29,6 +29,8 @@ explain <- function(f, freq) {
     GAM = paste0("A smooth curve that follows the data as closely as it can justify. Beyond the data, ",
                  if (o$gam_end == "level") "the trend levels off." else "it continues the slope it ended with, which can go wrong quickly near a peak."),
     Prophet = "A trend made of straight pieces joined at change points. It assumes normal errors, so it can do poorly with small counts.",
+    Weighted = "The middle of the other models, where a model that forecast well on past dates counts for more.",
+    Stacked = "The average of the other models whose weights would have scored best on past dates. Members far from the rest are pulled in first.",
     Ensemble = "Combines the other models, quantile by quantile. Ensembles are often more reliable than any one member.", "")
   paste(c(txt, f$note), collapse = " ")
 }
@@ -37,7 +39,7 @@ r_vec <- function(x) paste(strwrap(paste0("c(", paste(ifelse(is.na(x), "NA", for
 
 # A script that runs on its own and gives the same forecast
 r_code <- function(f, y, h, freq) {
-  if (f$model %in% c("Ensemble", "Prophet") || !is.null(f$error)) return(NULL)
+  if (f$model %in% c("Ensemble", LEARNED, "Prophet") || !is.null(f$error)) return(NULL)
   if (lead_na(y) > 0) y <- y[-seq_len(lead_na(y))]
   o <- f$options; tr <- transforms[[o$transform]]; n <- length(y); s <- if (o$season) FREQ_SEASON[[freq]] else 1
   head <- c(paste0("# ", f$model, ": ", f$spec), paste0("y <- ", r_vec(y)), paste("h <- ", h), "")

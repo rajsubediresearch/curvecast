@@ -2,14 +2,15 @@
 utils::globalVariables(c("k", "l", "l50", "l95", "m", "model", "part", "q25", "q500", "q975", "r", "u50", "u95", "v"))      # columns used inside aes()
 
 MODEL_COLS <- c(Baseline = "#7a7a7a", ARIMA = "#257de0", ETS = "#f47230", GLM = "#00b894", GAM = "#f2a600", Prophet = "#ee7fac",
-  GGM = "#0a7d8c", Logistic = "#c23b5a", Richards = "#8c5a2b", Gompertz = "#3b4cc0", `Gen. logistic` = "#5b8c2a", `Gen. Richards` = "#8a4b9e", Ensemble = "#6a4ce2")
+  GGM = "#0a7d8c", Logistic = "#c23b5a", Richards = "#8c5a2b", Gompertz = "#3b4cc0", `Gen. logistic` = "#5b8c2a", `Gen. Richards` = "#8a4b9e", Ensemble = "#6a4ce2",
+  `Weighted ensemble` = "#b0157a", `Stacked ensemble` = "#4a4a9c")
 INK <- "#191919"; INK2 <- "#666666"; GRID <- "#e7e7e7"
 
 model_cols <- function(m) {
   m <- unique(as.character(m)); extra <- setdiff(m, names(MODEL_COLS))
   c(MODEL_COLS[intersect(names(MODEL_COLS), m)], stats::setNames(rep_len(c("#008a17", "#ec4647", "#7a4a1e"), length(extra)), extra))
 }
-model_order <- function(m) factor(m, c(intersect(MODELS, unique(m)), sort(setdiff(unique(m), MODELS))))
+model_order <- function(m) { all <- c(MODELS, LEARNED); factor(m, c(intersect(all, unique(m)), sort(setdiff(unique(m), all)))) }
 
 theme_fw <- function() ggplot2::theme_minimal(base_size = 14) + ggplot2::theme(
   text = ggplot2::element_text(colour = INK), axis.text = ggplot2::element_text(colour = INK2), axis.title = ggplot2::element_text(colour = INK2),
@@ -98,9 +99,10 @@ plot_wis <- function(a) {
 
 lines_by_model <- function(d, x, y) {
   d$model <- model_order(d$model); cols <- model_cols(d$model)
+  short <- function(m) sub("(Weighted|Stacked) ensemble", "\\1", m)
   sh <- stats::setNames(rep_len(c(16, 17, 15, 18, 1, 2, 0, 5, 6, 3, 4, 7, 8), length(cols)), names(cols))
   ggplot2::ggplot(d, ggplot2::aes(.data[[x]], .data[[y]], colour = model, shape = model)) +
-    ggplot2::scale_colour_manual(values = cols) + ggplot2::scale_shape_manual(values = sh) + theme_fw() +
+    ggplot2::scale_colour_manual(values = cols, labels = short) + ggplot2::scale_shape_manual(values = sh, labels = short) + theme_fw() +
     ggplot2::guides(colour = ggplot2::guide_legend(ncol = 3, byrow = TRUE), shape = ggplot2::guide_legend(ncol = 3, byrow = TRUE)) +
     ggplot2::theme(legend.text = ggplot2::element_text(size = 11), legend.key.height = ggplot2::unit(0.9, "lines"))
 }
@@ -108,11 +110,11 @@ plot_horizon <- function(b, freq) lines_by_model(b, "horizon", "wis") + ggplot2:
   ggplot2::scale_x_continuous(breaks = function(l) { p <- pretty(l, 6); p[p == round(p) & p >= 1] }) + ggplot2::scale_y_continuous(labels = num_lab, limits = c(0, NA)) +
   ggplot2::labs(x = paste0("Horizon (", FREQ_WORD[[freq]], "s ahead)"), y = "Mean WIS")
 
-plot_coverage <- function(cv) {
+plot_coverage <- function(cv, labels = c("Interval", "Observations inside")) {
   pc <- function(x) paste0(round(100 * x), "%")
   lines_by_model(cv, "nominal", "actual") + ggplot2::annotate("segment", x = 0, y = 0, xend = 1, yend = 1, colour = "#9c9c9c", linewidth = 0.6, linetype = 2) +
     ggplot2::geom_line(linewidth = 0.9) + ggplot2::geom_point(size = 2.4) + ggplot2::scale_x_continuous(labels = pc, limits = c(0, 1)) + ggplot2::scale_y_continuous(labels = pc, limits = c(0, 1)) +
-    ggplot2::labs(x = "Interval", y = "Observations inside")
+    ggplot2::labs(x = labels[1], y = labels[2])
 }
 
 plot_fit <- function(f, time, y, name) {
