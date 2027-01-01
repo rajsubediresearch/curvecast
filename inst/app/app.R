@@ -41,7 +41,7 @@ s_data <- prerender(tagList(
   conditionalPanel("input.example == 'own'",
     fileInput("file", NULL, accept = c(".csv", ".txt", ".tsv"), placeholder = "CSV file"),
     small("First column: dates, years or 1, 2, 3. Then one column per place. A long table (date, place, count) also works.")),
-  uiOutput("about"), selectInput("series", "Series", NULL), uiOutput("notes")))
+  uiOutput("about"), selectInput("series", "Series", NULL), uiOutput("notes"), actionLink("preview", "Preview the data")))
 s_win <- prerender(tagList(
   h2(class = "step", "2. What to forecast"),
   selectizeInput("origin", "Last date the models may see", NULL),
@@ -183,6 +183,11 @@ server <- function(input, output, session) {
     if (!is.na(o) && is.na(y[o])) { k <- which(!is.na(y[seq_len(o)])); if (length(k)) updateSelectizeInput(session, "origin", selected = v[max(k)]) } })
   output$about <- renderUI({ e <- ex(); if (!is.null(e)) small(e$about, " Source: ", tags$a(href = e$url, target = "_blank", rel = "noopener", e$by, .noWS = "after"), ".") })
   output$notes <- renderUI({ nt <- dat()$notes; tagList(lapply(seq_len(nrow(nt)), function(i) div(class = paste0("small note-", nt$level[i]), if (nt$level[i] == "warn") strong("Check: "), nt$text[i]))) })
+  observeEvent(input$preview, { d <- dat(); off_stack(function() { i <- utils::head(rev(seq_along(d$time)), 300)      # newest first
+    y <- format(as.data.frame(lapply(d$y[i, , drop = FALSE], signif, 6)), big.mark = ",", trim = TRUE, drop0trailing = TRUE, scientific = FALSE); y[is.na(d$y[i, , drop = FALSE])] <- ""; names(y) <- names(d$y)
+    showModal(modalDialog(title = "Data as the app reads it", size = "l", easyClose = TRUE, footer = modalButton("Close"),
+      small(paste0(length(d$time), " rows, newest first", if (length(d$time) > 300) " (300 shown)", ". Empty cells are missing values.")),
+      div(class = "table-responsive", style = "max-height:60vh", tabindex = "0", HTML(html_table(cbind(Date = fmt_time(d$time[i]), y), names(y), TRUE))))) }) })
   output$season_ui <- renderUI({
     d <- tryCatch(dat(), error = function(e) NULL); if (is.null(d)) return(NULL)
     f <- d$freq; s <- FREQ_SEASON[[f]]
