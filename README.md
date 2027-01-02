@@ -1,5 +1,7 @@
 # CurveCast
 
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25885227.svg)](https://doi.org/10.5281/zenodo.25885227)
+
 Fit, compare and combine forecasts for any time series: cases, deaths, admissions, sales, visits. CurveCast is an app that
 runs in your browser and an R package that does the same work from code. It is built for students and researchers.
 
@@ -74,6 +76,12 @@ The multi-wave model is a simplified version of their idea of overlapping sub-ep
 
 The statistical models and the app come from [StatFitForecast](https://github.com/rajsubediresearch/StatFitForecast).
 The Guide page lists the sources and terms of the example data.
+
+## How to cite
+
+> Subedi RK. CurveCast: fit, compare and combine forecasts for any time series. Zenodo; 2027. doi:[10.5281/zenodo.25885227](https://doi.org/10.5281/zenodo.25885227)
+
+This DOI always leads to the newest version. Each release also has its own DOI on Zenodo.
 
 ## Author and license
 

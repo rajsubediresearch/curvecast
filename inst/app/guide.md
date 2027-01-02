@@ -166,6 +166,10 @@ Downloaded on 28 December 2026. Changes made: daily mpox cases were added up to 
 
 Recent counts are provisional. The CDC data are free on CDC's website, and using them here does not mean that CDC or the US government endorses this app.
 
+## How to cite CurveCast
+
+Subedi RK. CurveCast: fit, compare and combine forecasts for any time series. Zenodo; 2027. [doi:10.5281/zenodo.25885227](https://doi.org/10.5281/zenodo.25885227)
+
 ## References
 
 * Friedman J, Hastie T, Tibshirani R. Regularization paths for generalized linear models via coordinate descent. *J Stat Softw* 2010;33(1):1-22. [doi:10.18637/jss.v033.i01](https://doi.org/10.18637/jss.v033.i01)
