@@ -191,4 +191,7 @@ sm <- function(...) suggest_models(...)$models
 check("suggestions leave out only what cannot run", identical(setdiff(c("ARIMA", "ETS", "GAM", "Richards", "Multi-wave", LEARN), sm(rpois(20, 50), 60, 3)), character()) && !any(LEARN %in% sm(rpois(20, 50), 20, 3)) && !"VAR lasso" %in% sm(rpois(20, 50), 60, 1) && !"Richards" %in% sm(c(5, NA, 9:20), 60, 2) && !"Multi-wave" %in% sm(-5:20, 60, 2))
 check("every suggested model runs", { set.seed(3); H <- cbind(a = rpois(60, 40 + 30 * sin(1:60 / 6)), b = rpois(60, 50)); all(sapply(list(H, H[41:60, ], { G <- H; G[50, 1] <- NA; G }), function(M) { N <- nrow(M); y <- M[(N - 19):N, 1]; all(sapply(run_models(sm(y, N, 2), y, 3, "week", o, NULL, M), function(f) is.null(f$error))) })) })
 
+# ---- search for the best growth curve
+check("generalized Richards never fits worse than the curves inside it", { x <- cbind(0:29, c(4, 0, 2, 3, 2, 2, 2, 1, 1, 1, 1, 1, 79, 46, 63, 103, 185, 228, 276, 405, 530, 705, 1181, 2086, 2526, 2054, 2445, 3319, 4729, 4261)); all(vapply(1:6, function(s) { set.seed(s); f <- vapply(c(2, 1, 4), function(m) fit_growth(x, m, 1)$fval, 0); f[1] <= min(f[2:3]) + 0.01 }, NA)) })
+
 cat("\n", n_ok, " passed, ", n_bad, " failed\n", sep = ""); if (n_bad) quit(status = 1)

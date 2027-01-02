@@ -1,3 +1,8 @@
+# curvecast 1.0.1
+
+* The search for the best generalized Richards curve is more reliable: it also starts from the simpler curves inside it. Before, it
+  missed the best fit now and then. The other models do not change.
+
 # curvecast 1.0.0
 
 * Reads files with one row per case and counts them per day, week or month, in total and by group.

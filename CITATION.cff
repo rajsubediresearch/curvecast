@@ -3,7 +3,7 @@ message: "If you use this software, please cite it as below."
 title: "CurveCast: fit, compare and combine forecasts for any time series"
 type: software
 doi: 10.5281/zenodo.25885227
-version: "1.0.0"
+version: "1.0.1"
 date-released: "2027-01-01"
 license: GPL-3.0-only
 repository-code: "https://github.com/rajsubediresearch/curvecast"

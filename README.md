@@ -7,7 +7,7 @@ runs in your browser and an R package that does the same work from code. It is b
 
 **Open the app:** https://rajsubediresearch.github.io/curvecast/
 
-There is nothing to install, and the data stay on your computer. Version 1.0.0.
+There is nothing to install, and the data stay on your computer. Version 1.0.1.
 
 ## Models
 
