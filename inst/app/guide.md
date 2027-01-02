@@ -2,10 +2,31 @@
 
 1. **Data.** Pick an example or upload a CSV file. The app finds the dates and their spacing, and tells you about gaps.
 2. **What to forecast.** Choose the last date the models may see, how many points they fit, and how far ahead they go. If you pick a date before the end of the data, the real values appear as open dots.
-3. **Models.** Leave them all on to begin. Press **Run forecast**.
+3. **Models.** Keep the ones already ticked to begin. Press **Run forecast**.
 4. Open **Evaluate** before you trust any of them.
 
 Your data stay in this browser. Nothing is sent to a server.
+
+## A walk-through: forecasting the Omicron wave
+
+It takes about 15 minutes. Write down your answer to each question before you go on.
+
+1. **Look first.** Choose the example *COVID-19 hospital admissions, US, weekly*. The app hides everything after 5 February 2022, when admissions had been falling for a few weeks. Cover the open dots and sketch the next 4 weeks yourself. *How sure are you?*
+2. **Run the forecast.** The open dots show what happened. *Which models saw the fall coming? Which ones assumed that nothing changes?* Look at **Waves found in this window**: Multi-wave sees the end of the Delta wave under Omicron.
+3. **Do not pick a winner yet.** One forecast can be lucky. Open **Evaluate**, set *Ending at* to *The date chosen on the left*, and run it. The app goes back to 12 earlier dates and forecasts from each.
+4. **Read the scores.** Boosted trees come first, with a WIS a little over 40% below the baseline, and the ensemble is about 25% below it. GAM scores twice as badly as the baseline, although its forecast on the first page looked fine. *Why might a model that bends easily do badly around a sharp peak?*
+5. **Is it real?** In the table below the scores the test cannot rule out chance, even for a gap of 40%. *Why are 12 neighbouring dates less evidence than they seem?*
+6. **Are the intervals honest?** The ensemble's 95% intervals held fewer than 80% of the observations. Tick **Correct the intervals** and run it again. They improve, but stay below 95%. *What does that say about forecasting a wave unlike any before it?*
+7. **Use it.** Press **Use in the forecast** and compare the bands with your sketch from step 1.
+
+Now try *Ebola, Sierra Leone* (one long wave) and *Dengue, 5 countries in Asia* (a yearly pattern). *Do the same models win?* Then use your own data.
+
+## Your own data
+
+* **Counts:** one row per date, with dates in the first column and one column per place. A long table (date, place, count) works too.
+* **One row per case:** choose *One case*, then the date to count by. Date of symptom onset describes the outbreak best, but the newest weeks are always incomplete. The app counts cases per day, week (ending Saturday) or month, fills empty weeks with zero, and can split the cases by a column such as district. It tells you about every row it leaves out.
+* **Which models suit my data?** lists the models that can work for the window you chose, and why.
+* **Save project** keeps the data and every setting in one file. Opening it gives the same forecasts again. It contains your data, so share it with the same care.
 
 ## The models
 
@@ -80,7 +101,7 @@ Averages leave out the best and worst tenth or so. Adding Multi-wave to the olde
 * **Trust the ensemble more than any one model.** At worst it was 6% behind the baseline. Single models had much worse days.
 * **Be careful with sparse counts.** On mpox in other countries the learning models did not help the ensemble.
 
-These are still mostly respiratory infections after 2020, with weekly data, and some share years and diseases with the first 35. For your own series, run the Evaluate page.
+These are still mostly respiratory infections after 2020, with weekly data, and some share years and diseases with the first 35. The scripts, scores and most of the data are in the folder [data-raw/validation](https://github.com/rajsubediresearch/curvecast/tree/main/data-raw/validation). For your own series, run the Evaluate page.
 
 ## Reading the scores
 

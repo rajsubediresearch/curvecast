@@ -1,12 +1,15 @@
 \name{curvecast}
 \alias{curvecast}\alias{run_app}\alias{read_series}\alias{default_options}\alias{fit_model}\alias{run_models}\alias{rolling}
-\alias{to_long}\alias{score_long}\alias{common_tasks}\alias{summarise_scores}\alias{plot_forecast}\alias{MODELS}\alias{plot_waves}\alias{calibrate}\alias{all_series}\alias{add_learned}\alias{combine_learned}\alias{dm_test}
+\alias{to_long}\alias{score_long}\alias{common_tasks}\alias{summarise_scores}\alias{plot_forecast}\alias{MODELS}\alias{plot_waves}\alias{read_table}\alias{count_cases}\alias{suggest_models}\alias{calibrate}\alias{all_series}\alias{add_learned}\alias{combine_learned}\alias{dm_test}
 \title{Forecast any time series with many models}
 \description{\code{run_app()} opens the app. The other functions do the same work from R.}
 \usage{
 run_app(...)
 read_series(file = NULL, text = NULL)
 default_options()
+read_table(file = NULL, text = NULL)
+count_cases(d, date, by = "week", group = NULL)
+suggest_models(y, n = length(y), series = 1, freq = "week")
 fit_model(model, y, h, freq, o = default_options(), time = NULL, hist = NULL)
 run_models(models, y, h, freq, o = default_options(), time = NULL, hist = NULL)
 rolling(time, y, freq, models, window, h, n_origins = 12, every = 1, o = default_options(),
@@ -41,7 +44,9 @@ MODELS
 \item{f}{Result of \code{fit_model("Multi-wave", ...)}.}
 \item{hist}{Matrix of every series from its start, the one to forecast in the first column, as \code{all_series} makes. Used by the lasso and the boosted trees. In \code{rolling} it covers all of \code{time}, otherwise it ends at the forecast date.}
 \item{new}{Fits from \code{run_models} to correct instead of the past forecasts.}
-\item{d}{Data from \code{read_series}.}
+\item{d}{Data from \code{read_series}; for \code{count_cases}, a table from \code{read_table} with one row per case.}
+\item{date, group}{For \code{count_cases}: the column with the date to count by (with \code{by} one of "day", "week", ending Saturday, or "month"), and optionally a column that splits the cases into series.}
+\item{n}{For \code{suggest_models}: number of values up to the forecast date; there \code{series} is the number of series in the data.}
 \item{fits}{Result of \code{run_models}.}
 \item{origin}{Last date used (\code{to_long}) or its row (\code{plot_forecast}, \code{combine_learned}).}
 \item{which}{"Weighted ensemble", "Stacked ensemble" or both (the default).}

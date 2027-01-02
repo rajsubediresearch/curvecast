@@ -1,3 +1,11 @@
+# curvecast 1.0.0
+
+* Reads files with one row per case and counts them per day, week or month, in total and by group.
+* "Which models suit my data?" lists the models that can work for the chosen window, and why.
+* A project file saves the data and every setting, and gives the same forecasts when opened again.
+* The Guide has a walk-through for students.
+* The test on 42 new series can be repeated from data-raw/validation.
+
 # curvecast 0.4.1
 
 * The Guide reports a test on 42 new series, run once with all settings fixed. The default ensemble beat the baseline in 96%

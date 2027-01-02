@@ -5,7 +5,7 @@ runs in your browser and an R package that does the same work from code. It is b
 
 **Open the app:** https://rajsubediresearch.github.io/curvecast/
 
-There is nothing to install, and the data stay on your computer. Version 0.4.1, still being built and tested.
+There is nothing to install, and the data stay on your computer. Version 1.0.0.
 
 ## Models
 
@@ -16,7 +16,8 @@ There is nothing to install, and the data stay on your computer. Version 0.4.1, 
 | Learning | Lasso on own lags, VAR lasso on the lags of every series, boosted trees trained on all series |
 | Combined | Ensemble (median or mean of the chosen models), weighted ensemble and stacked ensemble (weights learned from past scores) |
 
-Every model gives a full forecast with 50% and 95% intervals, a plain-language summary and R code that reproduces it. The
+Every model gives a full forecast with 50% and 95% intervals and a plain-language summary. Statistical models and growth
+curves also come with R code that reproduces them. The
 Evaluate page re-forecasts from many past dates, scores each model (WIS, error, coverage), checks calibration and tests
 whether a model really beats another.
 
@@ -25,7 +26,7 @@ The intervals can be corrected from each model's own past errors (conformal pred
 Mechanistic models such as SIR are left out on purpose.
 
 On 42 real series that played no part in building the app, the default ensemble's WIS was 19% lower than that of a
-no-change baseline and 22% lower than ARIMA's, 4 weeks ahead. The Guide page says how this was tested and where it fails.
+no-change baseline and 22% lower than ARIMA's, 4 weeks ahead. The Guide page says how this was tested and where it fails, and `data-raw/validation/` has the scripts and scores.
 
 ## Use it from R
 
@@ -51,7 +52,8 @@ R/growth_fit.R   fitting the growth curves (calls src/, in C)        R/explain.R
 R/learn.R        lasso, VAR lasso, boosted trees (calls src/, in C)
 R/combine.R      learned ensembles, interval correction, test between models
 inst/app/        the app, its guide and example data    tests/       Rscript tests/tests.R
-tools/browser.R  prepares the browser version           data-raw/    rebuilds the example data
+R/suggest.R      which models suit a series             data-raw/    example data, test on 42 series
+tools/browser.R  prepares the browser version
 ```
 
 On each push to `main`, a GitHub Action runs the tests, compiles the C engine for the web and publishes the app.

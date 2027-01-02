@@ -179,4 +179,16 @@ check("the correction never uses later outcomes", { y2 <- yn; y2[21:31] <- 1e5; 
 check("a new forecast is corrected the same way", { q <- rbind(qnorm(QL, 100, 4)); f <- calibrate(mk(4), 1:31, yn, list(A = list(model = "A", q = q)), 30)$A; d <- calibrate(mk(4), 1:31, yn); max(abs(f$q - d$value[d$origin_date == "30"])) < 1e-3 && grepl("past errors", f$note) })
 check("no correction with too few past dates", { f <- calibrate(mk(4), 1:31, yn, list(A = list(model = "A", q = rbind(QL))), 3)$A; identical(f$q, rbind(QL)) })
 
+# ---- one row per case, and model suggestions
+ll <- data.frame(id = 1:7, onset = c("2025-01-01", "2025-01-04", "2025-01-05", "", "2025-01-30", "2025-03-01", "2025-03-10"), district = c("A", "B", "A", "A", "B", "", "A"), stringsAsFactors = FALSE)
+cw <- count_cases(ll, "onset", "week", "district")
+check("cases are counted in weeks ending Saturday, with empty weeks as 0", fmt_time(cw$time)[1] == "2025-01-04" && all(format(cw$time, "%u") == "6") && identical(cw$y[["All cases"]][1:5], c(2, 1, 0, 0, 1)) && cw$freq == "week")
+check("groups add up to the total", all(rowSums(cw$y[-1]) == cw$y[["All cases"]]) && setequal(names(cw$y)[-1], c("A", "B", "Unknown")))
+check("an unfinished last week is dropped and every omission is reported", max(cw$time) == as.Date("2025-03-08") && sum(cw$y[["All cases"]]) == 5 && any(grepl("before it ended", cw$notes$text)) && any(grepl("1 row without a date", cw$notes$text)))
+check("counting per day and month", { set.seed(2); D <- data.frame(d = format(as.Date("2024-01-15") + sort(sample(0:400, 300, TRUE)), "%m/%d/%Y"), stringsAsFactors = FALSE); a <- count_cases(D, "d", "day"); b <- count_cases(D, "d", "month"); a$freq == "day" && b$freq == "month" && sum(a$y[[1]]) == 300 && all(fmt_time(b$time)[1:2] == c("2024-01-31", "2024-02-29")) && sum(b$y[[1]]) < 300 })
+check("bad line lists are refused with a reason", fails(count_cases(transform(ll, onset = "soon"), "onset"), "does not hold dates") && fails(count_cases(transform(ll, onset = replace(onset, 1, "1825-01-01")), "onset"), "typing error"))
+sm <- function(...) suggest_models(...)$models
+check("suggestions leave out only what cannot run", identical(setdiff(c("ARIMA", "ETS", "GAM", "Richards", "Multi-wave", LEARN), sm(rpois(20, 50), 60, 3)), character()) && !any(LEARN %in% sm(rpois(20, 50), 20, 3)) && !"VAR lasso" %in% sm(rpois(20, 50), 60, 1) && !"Richards" %in% sm(c(5, NA, 9:20), 60, 2) && !"Multi-wave" %in% sm(-5:20, 60, 2))
+check("every suggested model runs", { set.seed(3); H <- cbind(a = rpois(60, 40 + 30 * sin(1:60 / 6)), b = rpois(60, 50)); all(sapply(list(H, H[41:60, ], { G <- H; G[50, 1] <- NA; G }), function(M) { N <- nrow(M); y <- M[(N - 19):N, 1]; all(sapply(run_models(sm(y, N, 2), y, 3, "week", o, NULL, M), function(f) is.null(f$error))) })) })
+
 cat("\n", n_ok, " passed, ", n_bad, " failed\n", sep = ""); if (n_bad) quit(status = 1)

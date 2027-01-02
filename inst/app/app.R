@@ -40,7 +40,10 @@ s_data <- prerender(tagList(
   selectInput("example", NULL, example_choices(), names(EXAMPLES)[1]),
   conditionalPanel("input.example == 'own'",
     fileInput("file", NULL, accept = c(".csv", ".txt", ".tsv"), placeholder = "CSV file"),
-    small("First column: dates, years or 1, 2, 3. Then one column per place. A long table (date, place, count) also works.")),
+    radioButtons("layout", "Each row is", c("A date with its counts" = "counts", "One case" = "cases"), inline = TRUE),
+    conditionalPanel("input.layout == 'counts'", small("First column: dates, years or 1, 2, 3. Then one column per place. A long table (date, place, count) also works.")),
+    conditionalPanel("input.layout == 'cases'", selectInput("case_date", "Date to count by", NULL), selectInput("case_by", "Count per", c("Week (ending Saturday)" = "week", "Day" = "day", "Month" = "month")),
+      selectInput("case_group", "Separate series by (optional)", NULL))),
   uiOutput("about"), selectInput("series", "Series", NULL), uiOutput("notes"), actionLink("preview", "Preview the data", class = "d-inline-block mb-3")))
 s_win <- prerender(tagList(
   h2(class = "step", "2. What to forecast"),
@@ -63,13 +66,16 @@ s_opt <- prerender(tagList(
   radioButtons("ensemble", NULL, c("Median" = "median", "Mean" = "mean"), inline = TRUE)))
 s_opt <- prerender(accordion(open = FALSE, accordion_panel("Model options", s_opt)))
 s_mod <- prerender(tagList(
-  h2(class = "step", "3. Models"),
+  h2(class = "step", "3. Models"), actionLink("suggest", "Which models suit my data?", class = "d-inline-block mb-2"),
   checkboxGroupInput("models", "Statistical models", CHOICES, setdiff(CHOICES, c("Prophet", "GLM")), inline = TRUE),
   checkboxGroupInput("growth", "Growth curves", stats::setNames(c(names(GROWTH), "Multi-wave"), c(names(GROWTH), "Multi-wave (1 to 4 waves)")), c("Richards", "Multi-wave"), inline = TRUE),
   checkboxGroupInput("learn", "Learning models (use all earlier data, not only the window)", LEARN, LEARN, inline = TRUE),
   checkboxInput("ens", "Ensemble of the chosen models", TRUE),
   uiOutput("season_ui"), s_opt))
-side <- sidebar(width = 340, s_data, s_win, s_mod, div(class = "runbar", uiOutput("stale"), actionButton("run", "Run forecast", class = "btn-primary w-100")))
+s_save <- prerender(accordion(open = FALSE, accordion_panel("Save or open a project",
+  small("A project file holds the data and every setting. The same file gives the same forecasts again."), download_btn("save", "Save project"),
+  fileInput("project", NULL, accept = ".json", buttonLabel = "Open", placeholder = "Project file"))))
+side <- sidebar(width = 340, s_data, s_win, s_mod, div(class = "runbar", uiOutput("stale"), actionButton("run", "Run forecast", class = "btn-primary w-100")), s_save)
 
 # ---- pages --------------------------------------------------------------------
 
@@ -168,12 +174,19 @@ server <- function(input, output, session) {
     output[[id]] <- renderImage(v(), deleteFile = FALSE)
   }
 
+  proj <- reactiveVal(NULL)      # an opened project: its data and settings, until other data are chosen
+  ask <- function(code) tryCatch(code, error = function(e) validate(need(FALSE, conditionMessage(e))))
+  raw <- reactive({ validate(need(input$file, "Choose a CSV file on the left.")); ask(read_table(input$file$datapath)) })
+  observeEvent(raw(), { d <- raw(); dates <- names(d)[vapply(d, function(v) { v <- v[!is.na(v) & nzchar(v) & v != "NA"]; length(v) > 0 && inherits(parse_time(v), "Date") }, NA)]
+    few <- setdiff(names(d)[vapply(d, function(v) length(unique(v)) <= 30, NA)], dates)
+    updateSelectInput(session, "case_date", choices = dates); updateSelectInput(session, "case_group", choices = c("None" = "", few)) })
   dat <- reactive({
-    if (input$example == "own") { validate(need(input$file, "Choose a CSV file on the left."))
-      tryCatch(read_series(input$file$datapath), error = function(e) validate(need(FALSE, conditionMessage(e))))
-    } else read_series(file.path("data", EXAMPLES[[input$example]]$file))
+    if (!is.null(proj())) proj()$d else if (input$example != "own") read_series(file.path("data", EXAMPLES[[input$example]]$file)) else
+      if (identical(input$layout, "cases")) { d <- raw(); validate(need(input$case_date %in% names(d), "No column with dates was found in this file.")); ask(count_cases(d, input$case_date, input$case_by, if (isTRUE(input$case_group %in% names(d))) input$case_group)) } else ask(clean_series(raw()))
   })
-  ex <- reactive(if (input$example != "own") EXAMPLES[[input$example]])
+  ex <- reactive(if (!is.null(proj())) proj() else if (input$example != "own") EXAMPLES[[input$example]])
+  observeEvent(input$example, if (input$example != "own") proj(NULL), ignoreInit = TRUE)
+  observeEvent(list(input$file, input$layout), proj(NULL), ignoreInit = TRUE)
 
   observeEvent(dat(), {
     d <- dat(); n <- length(d$time); e <- ex(); v <- fmt_time(d$time)
@@ -185,7 +198,7 @@ server <- function(input, output, session) {
   # Series can end on different dates: move back to the last date with a value
   observeEvent(input$series, { d <- dat(); req(input$series %in% names(d$y)); v <- fmt_time(d$time); o <- match(input$origin, v); y <- d$y[[input$series]]
     if (!is.na(o) && is.na(y[o])) { k <- which(!is.na(y[seq_len(o)])); if (length(k)) updateSelectizeInput(session, "origin", selected = v[max(k)]) } })
-  output$about <- renderUI({ e <- ex(); if (!is.null(e)) small(e$about, " Source: ", tags$a(href = e$url, target = "_blank", rel = "noopener", e$by, .noWS = "after"), ".") })
+  output$about <- renderUI({ e <- ex(); if (!is.null(proj())) small("Opened from a project file.") else if (!is.null(e)) small(e$about, " Source: ", tags$a(href = e$url, target = "_blank", rel = "noopener", e$by, .noWS = "after"), ".") })
   output$notes <- renderUI({ nt <- dat()$notes; tagList(lapply(seq_len(nrow(nt)), function(i) div(class = paste0("small note-", nt$level[i]), if (nt$level[i] == "warn") strong("Check: "), nt$text[i]))) })
   observeEvent(input$preview, { d <- dat(); off_stack(function() { i <- utils::head(rev(seq_along(d$time)), 300)      # newest first
     y <- format(as.data.frame(lapply(d$y[i, , drop = FALSE], signif, 6)), big.mark = ",", trim = TRUE, drop0trailing = TRUE, scientific = FALSE); y[is.na(d$y[i, , drop = FALSE])] <- ""; names(y) <- names(d$y)
@@ -196,8 +209,28 @@ server <- function(input, output, session) {
     d <- tryCatch(dat(), error = function(e) NULL); if (is.null(d)) return(NULL)
     f <- d$freq; s <- FREQ_SEASON[[f]]
     if (s == 1) return(NULL)
-    checkboxInput("season", paste0("Include a ", c(day = "day-of-week", week = "yearly", month = "yearly", quarter = "yearly")[[f]], " pattern (needs at least ", 2 * s, " points)"), f == "day" || isTRUE(ex()$season))
+    checkboxInput("season", paste0("Include a ", c(day = "day-of-week", week = "yearly", month = "yearly", quarter = "yearly")[[f]], " pattern (needs at least ", 2 * s, " points)"), if (is.null(proj())) f == "day" || isTRUE(ex()$season) else isTRUE(proj()$season))
   })
+
+  observeEvent(input$suggest, { s <- tryCatch(setup(), error = function(e) conditionMessage(e)); if (!is.list(s)) return(if (nzchar(s)) showNotification(s, type = "error"))
+    g <- suggest_models(s$y[(s$origin - s$window + 1):s$origin], sum(!is.na(s$y[seq_len(s$origin)])), length(s$d$y), s$d$freq)
+    showModal(modalDialog(title = "Which models suit this window?", easyClose = TRUE, footer = tagList(modalButton("Close"), actionButton("take", "Tick these models", class = "btn-primary")),
+      p(strong(paste0(paste(g$models, collapse = ", "), ", and their ensemble."))), tags$ul(lapply(g$why, tags$li)), small("A starting point, not a verdict. The Evaluate page shows which models did well on your series."))) })
+  tick <- function(m) { updateCheckboxGroupInput(session, "models", selected = intersect(CHOICES, m)); updateCheckboxGroupInput(session, "growth", selected = intersect(c(names(GROWTH), "Multi-wave"), m)); updateCheckboxGroupInput(session, "learn", selected = intersect(LEARN, m)) }
+  observeEvent(input$take, { s <- setup(); tick(suggest_models(s$y[(s$origin - s$window + 1):s$origin], sum(!is.na(s$y[seq_len(s$origin)])), length(s$d$y), s$d$freq)$models); updateCheckboxInput(session, "ens", value = TRUE); removeModal() })
+
+  # A project file: data and settings as JSON. Results are not stored, because the same settings give them again.
+  KEEP <- list(select = c("family", "transform", "ev_end"), numeric = c("k", "max_p", "max_d", "max_q", "B", "n_origins", "every"), radio = c("degree", "gam_end", "ensemble"), check = c("ens", "stack", "conf", "log_score"))
+  output$save <- downloadHandler("curvecast-project.json", function(file) { d <- dat()
+    writeLines(jsonlite::toJSON(list(curvecast = VERSION, time = fmt_time(d$time), freq = d$freq, series_names = names(d$y), y = unname(as.list(d$y)), series = input$series, origin = input$origin, window = input$window, h = input$h,
+      models = c(input$models, input$growth, input$learn), season = isTRUE(input$season), settings = sapply(unlist(KEEP, use.names = FALSE), function(i) input[[i]], simplify = FALSE)), auto_unbox = TRUE, digits = NA, na = "null", null = "null"), file) })
+  observeEvent(input$project, { p <- tryCatch({ p <- jsonlite::fromJSON(input$project$datapath, simplifyVector = FALSE); if (is.null(p$curvecast)) stop("no version"); num <- function(v) vapply(v, function(x) if (is.null(x)) NA_real_ else as.numeric(x), 0)
+      y <- as.data.frame(stats::setNames(lapply(p$y, num), unlist(p$series_names)), check.names = FALSE, optional = TRUE); names(y) <- unlist(p$series_names)
+      p$d <- clean_series(data.frame(date = unlist(p$time), lapply(y, function(v) ifelse(is.na(v), NA, format(v, digits = 15, trim = TRUE, scientific = FALSE))), check.names = FALSE)); names(p$d$y) <- names(y); p }, error = function(e) NULL)
+    if (is.null(p)) return(showNotification("This is not a CurveCast project file.", type = "error"))
+    proj(p); updateSelectInput(session, "example", selected = "own"); tick(unlist(p$models)); up <- list(select = updateSelectInput, numeric = updateNumericInput, radio = updateRadioButtons, check = updateCheckboxInput)
+    for (k in names(KEEP)) for (i in KEEP[[k]]) if (i %in% names(p$settings)) { v <- p$settings[[i]]; if (k %in% c("numeric", "check")) up[[k]](session, i, value = if (is.null(v)) NA else v) else up[[k]](session, i, selected = v) }
+    showNotification("Project opened. Press Run forecast.", type = "message") })
 
   # Everything a run depends on, checked
   setup <- reactive({

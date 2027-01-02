@@ -67,7 +67,9 @@ fmt_time <- function(t) if (inherits(t, "Date")) format(t, "%Y-%m-%d") else as.c
 # Read delimited text. Returns list(time, y = data frame of series, freq, notes)
 # or stops with a message written for the person who uploaded the file.
 # notes: data frame(level = "ok" | "warn", text)
-read_series <- function(file = NULL, text = NULL) {
+read_series <- function(file = NULL, text = NULL) clean_series(read_table(file, text))
+
+read_table <- function(file = NULL, text = NULL) {
   lines <- if (is.null(text)) readLines(file, warn = FALSE) else strsplit(text, "\r?\n")[[1]]
   lines <- lines[nzchar(trimws(lines))]
   lines[1] <- sub("^\ufeff", "", lines[1])
@@ -75,9 +77,32 @@ read_series <- function(file = NULL, text = NULL) {
   sep <- c(",", "\t", ";")
   n_sep <- vapply(sep, function(s) lengths(regmatches(lines[1], gregexpr(s, lines[1], fixed = TRUE))), 0L)
   if (max(n_sep) == 0) stop("Could not find columns. Separate them with commas, tabs or semicolons.")
-  d <- utils::read.csv(text = lines, sep = sep[which.max(n_sep)], check.names = FALSE,
-                       stringsAsFactors = FALSE, colClasses = "character", strip.white = TRUE)
-  clean_series(d)
+  utils::read.csv(text = lines, sep = sep[which.max(n_sep)], check.names = FALSE,
+                  stringsAsFactors = FALSE, colClasses = "character", strip.white = TRUE)
+}
+
+# One row per case (a line list): count the cases per day, week (ending Saturday) or month. d: from read_table();
+# date: the column to count by; group: optionally a column, for one series per place or age group next to the total.
+count_cases <- function(d, date, by = "week", group = NULL) {
+  x <- trimws(d[[date]]); has <- !is.na(x) & !(x %in% c("", "NA", "N/A", "na", ".", "-", "NULL")); t <- parse_time(x[has])
+  if (!inherits(t, "Date")) stop("Column '", date, "' does not hold dates in one format throughout, such as 2025-01-31.")
+  if (max(t) - min(t) > 36600) stop("The dates in '", date, "' span more than 100 years. Look for a typing error.")
+  last <- function(t) switch(by, day = t, week = t + (6 - as.POSIXlt(t)$wday) %% 7, month = as.Date(format(as.Date(format(t, "%Y-%m-01")) + 31, "%Y-%m-01")) - 1)
+  end <- last(t); grid <- unique(last(seq(min(t), max(t), by = "day"))); cut <- max(t) < max(grid)
+  tab <- function(i) as.numeric(table(factor(as.numeric(end[i]), as.numeric(grid))))
+  y <- data.frame(`All cases` = tab(TRUE), check.names = FALSE)
+  if (!is.null(group)) { g <- trimws(d[[group]][has]); g[is.na(g) | !nzchar(g)] <- "Unknown"
+    if (length(unique(g)) > 30) stop("Column '", group, "' has ", length(unique(g)), " different values. Choose one with 30 or fewer.")
+    for (k in names(sort(table(g), decreasing = TRUE))) y[[k]] <- tab(g == k) }
+  lost <- if (cut) y[nrow(y), 1]
+  if (cut) { y <- y[-nrow(y), , drop = FALSE]; grid <- grid[-length(grid)] }
+  out <- clean_series(data.frame(date = fmt_time(grid), lapply(y, as.character), check.names = FALSE, stringsAsFactors = FALSE))
+  add <- function(level, ...) out$notes <<- rbind(out$notes, data.frame(level = level, text = paste0(...)))
+  add("ok", plural(sum(y[[1]]), "case"), " counted by '", date, "'.")
+  if (any(!has)) add("warn", plural(sum(!has), "row"), " without a date left out.")
+  if (cut) add("warn", plural(lost, "case"), " in the last ", by, " left out, because the file stops on ", fmt_time(max(t)), ", before it ended.")
+  add("warn", "Recent cases may still be missing if reports arrive late. Choose an earlier last date if so.")
+  out
 }
 
 as_count <- function(x) {
